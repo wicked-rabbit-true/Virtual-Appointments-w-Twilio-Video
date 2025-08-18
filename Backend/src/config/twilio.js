@@ -27,7 +27,7 @@ const generateAccessToken = (identity, roomName) => {
 // Create a video room
 const createRoom = async (roomName) => {
   try {
-    const room = await client.video.rooms.create({
+    const room = await client.video.v1.rooms.create({
       uniqueName: roomName,
       type: 'group',
       maxParticipants: 2
@@ -42,7 +42,7 @@ const createRoom = async (roomName) => {
 // Complete a room
 const completeRoom = async (roomSid) => {
   try {
-    const room = await client.video.rooms(roomSid).update({
+    const room = await client.video.v1.rooms(roomSid).update({
       status: 'completed'
     });
     return room;

@@ -15,8 +15,32 @@ const joinQueue = async (req, res) => {
       });
     }
 
-    // Generate unique session ID
+    // Check if user already has an active session in the queue
+    const existingHomeowner = await Homeowner.findOne({
+      email: email,
+      status: { $in: ['waiting', 'in_call'] }
+    });
+
+    if (existingHomeowner) {
+      console.log(`🔍 Found existing session for ${email}:`, existingHomeowner.sessionId);
+      return res.status(200).json({
+        success: true,
+        data: {
+          sessionId: existingHomeowner.sessionId,
+          homeowner: {
+            id: existingHomeowner._id,
+            name: existingHomeowner.name,
+            status: existingHomeowner.status,
+            joinedAt: existingHomeowner.joinedAt
+          }
+        },
+        message: 'Reconnected to existing session'
+      });
+    }
+
+    // Generate unique session ID for new session
     const sessionId = uuidv4();
+    console.log(`🚀 Creating new session for ${email}:`, sessionId);
 
     // Create homeowner record
     const homeowner = new Homeowner({
@@ -72,6 +96,7 @@ const getQueueStatus = async (req, res) => {
     const { sessionId } = req.params;
 
     const homeowner = await Homeowner.findOne({ sessionId });
+    
     if (!homeowner) {
       return res.status(404).json({
         success: false,

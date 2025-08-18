@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Box,
   Typography,
@@ -20,6 +20,8 @@ import PersonIcon from '@mui/icons-material/Person';
 const WaitingRoom = () => {
   const navigate = useNavigate();
   const { enqueueSnackbar } = useSnackbar();
+  const initializationRef = useRef({ attempted: false, inProgress: false });
+  
   // Session ID managed internally by the component
   const [queueStatus, setQueueStatus] = useState({
     position: 0,
@@ -46,21 +48,62 @@ const WaitingRoom = () => {
       
     } catch (error) {
       console.error('Error fetching queue status:', error);
-      enqueueSnackbar('Failed to update queue status', { variant: 'error' });
     }
   }, [navigate, enqueueSnackbar]);
 
   const initializeWaitingRoom = useCallback(async () => {
+
+    if (initializationRef.current.attempted || initializationRef.current.inProgress) {
+      return;
+    }
+
+    initializationRef.current.inProgress = true;
+
     try {
-      // Get complete homeowner data and join queue
+      // Check if we already have an active session
+      const existingSessionId = localStorage.getItem('sessionId');
+
+      if (existingSessionId) {
+        try {
+            await fetchQueueStatus(existingSessionId);
+            if(queueStatus.position == 0) {
+              localStorage.removeItem('sessionId');
+            } else {
+                // If successful, setup socket and finish
+                socketService.connect();
+                socketService.joinHomeownerRoom(existingSessionId);
+
+                // Setup socket listeners
+                socketService.on('call_started', (data) => {
+                    console.log('Call started:', data);
+                    localStorage.setItem('videoToken', data.token);
+                    localStorage.setItem('roomName', data.roomName);
+                    navigate('/homeowner/video');
+                });
+
+                socketService.on('queue_updated', () => {
+                    fetchQueueStatus(existingSessionId);
+                });
+
+                initializationRef.current.attempted = true;
+                setLoading(false);
+                return;
+            }
+            
+          
+        } catch (error) {
+            console.log(error);
+        }
+      }
+
+      // Get complete homeowner data and join ueue
       const completeData = JSON.parse(localStorage.getItem('completeHomeownerData') || '{}');
       
       if (!completeData.name) {
         navigate('/homeowner/info');
         return;
       }
-
-      // Join the queue
+      
       const response = await homeownerAPI.joinQueue(completeData);
       const { sessionId: newSessionId } = response.data.data;
       
@@ -86,11 +129,17 @@ const WaitingRoom = () => {
       // Initial queue status fetch
       await fetchQueueStatus(newSessionId);
       
+      initializationRef.current.attempted = true;
+      
     } catch (error) {
       console.error('Error initializing waiting room:', error);
       enqueueSnackbar('Failed to join queue. Please try again.', { variant: 'error' });
       navigate('/homeowner');
+      
+      // Reset on error so user can retry
+      initializationRef.current = { attempted: false, inProgress: false };
     } finally {
+      initializationRef.current.inProgress = false;
       setLoading(false);
     }
   }, [navigate, enqueueSnackbar, fetchQueueStatus]);
@@ -101,7 +150,7 @@ const WaitingRoom = () => {
       socketService.removeAllListeners('call_started');
       socketService.removeAllListeners('queue_updated');
     };
-  }, [initializeWaitingRoom]);
+  }, [initializeWaitingRoom]); // Empty dependency array to run only once
 
   // Progress animation
   useEffect(() => {
