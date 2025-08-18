@@ -1,23 +1,27 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
+
 import {
   Box,
-  Paper,
-  IconButton,
-  Typography,
   Chip,
-  Container,
   CircularProgress,
+  Container,
+  IconButton,
+  Paper,
+  Typography,
 } from '@mui/material';
+
 import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
 import { useSnackbar } from 'notistack';
-import videoService from '../../services/videoService';
-import socketService from '../../services/socketService';
+import { useNavigate } from 'react-router-dom';
+
+import CallEndIcon from '@mui/icons-material/CallEnd';
 import MicIcon from '@mui/icons-material/Mic';
 import MicOffIcon from '@mui/icons-material/MicOff';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import VideocamOffIcon from '@mui/icons-material/VideocamOff';
-import CallEndIcon from '@mui/icons-material/CallEnd';
+
+import socketService from '../../services/socketService';
+import videoService from '../../services/videoService';
 
 const VideoCallScreen = () => {
   const navigate = useNavigate();

@@ -1,19 +1,22 @@
 import React, { useState } from 'react';
+
 import {
   Box,
   Button,
-  TextField,
-  Typography,
+  CircularProgress,
   Container,
   Paper,
-  CircularProgress,
+  TextField,
+  Typography,
 } from '@mui/material';
+
 import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
-import { yupResolver } from '@hookform/resolvers/yup';
-import * as yup from 'yup';
 import { useSnackbar } from 'notistack';
+import { useForm } from 'react-hook-form';
+import { useNavigate } from 'react-router-dom';
+import * as yup from 'yup';
+import { yupResolver } from '@hookform/resolvers/yup';
+
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 
 const schema = yup.object({

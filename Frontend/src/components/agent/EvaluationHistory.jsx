@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
-
 import { format } from 'date-fns';
 import { motion } from 'framer-motion';
 import { useSnackbar } from 'notistack';
 import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
 
+import NoteIcon from '@mui/icons-material/Note';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import {
   Box,
   Chip,
@@ -12,24 +14,20 @@ import {
   Table,
   AppBar,
   Toolbar,
-  Container,
   TableRow,
+  Container,
   TableCell,
   TableHead,
   TableBody,
+  Accordion,
   Typography,
   IconButton,
-  Accordion,
   TableContainer,
   TablePagination,
   CircularProgress,
   AccordionSummary,
   AccordionDetails,
 } from '@mui/material';
-
-import NoteIcon from '@mui/icons-material/Note';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 
 import { evaluationAPI } from '../../config/api';
 

@@ -1,4 +1,4 @@
-// import NProgress from 'nprogress'; // Package not installed
+import NProgress from 'nprogress';
 import { useState, useEffect } from 'react';
 
 import { usePathname } from 'src/routes/hooks';

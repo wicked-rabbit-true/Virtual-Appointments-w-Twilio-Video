@@ -1,11 +1,9 @@
-import React, { useState } from 'react';
-
 import { motion } from 'framer-motion';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { Box, Button, Typography, Container, Paper } from '@mui/material';
-
 import ScheduleIcon from '@mui/icons-material/Schedule';
+import { Box, Paper, Button, Container, Typography } from '@mui/material';
 import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline';
 
 import SchedulingDialog from './SchedulingDialog';

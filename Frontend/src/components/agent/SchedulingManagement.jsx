@@ -1,43 +1,45 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-  Box,
-  Typography,
-  Container,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  TablePagination,
-  Chip,
-  Button,
-  IconButton,
-  AppBar,
-  Toolbar,
-  CircularProgress,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-} from '@mui/material';
-import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
-import { useSnackbar } from 'notistack';
-import { schedulingAPI } from '../../config/api';
 import { format } from 'date-fns';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import { motion } from 'framer-motion';
+import { useSnackbar } from 'notistack';
+import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+
 import EditIcon from '@mui/icons-material/Edit';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import CancelIcon from '@mui/icons-material/Cancel';
 import EmailIcon from '@mui/icons-material/Email';
 import PhoneIcon from '@mui/icons-material/Phone';
+import CancelIcon from '@mui/icons-material/Cancel';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import {
+  Box,
+  Chip,
+  Paper,
+  Table,
+  Button,
+  AppBar,
+  Dialog,
+  Select,
+  Toolbar,
+  TableRow,
+  MenuItem,
+  Container,
+  TableBody,
+  TableCell,
+  TableHead,
+  Typography,
+  IconButton,
+  InputLabel,
+  DialogTitle,
+  FormControl,
+  DialogContent,
+
+  DialogActions,
+  TableContainer,
+  TablePagination,
+  CircularProgress,
+} from '@mui/material';
+
+import { schedulingAPI } from '../../config/api';
 
 const SchedulingManagement = () => {
   const navigate = useNavigate();

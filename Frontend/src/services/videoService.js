@@ -1,5 +1,5 @@
 // Using global Twilio Video from CDN
-const Video = window.Video;
+const { Video } = window;
 
 class VideoService {
   constructor() {

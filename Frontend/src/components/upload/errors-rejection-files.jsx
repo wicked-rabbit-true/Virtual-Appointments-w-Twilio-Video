@@ -5,9 +5,8 @@ import Paper from '@mui/material/Paper';
 import { alpha } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
-import { fData } from 'src/utils/format-number.js';
-
 import { fileData } from '../file-thumbnail';
+import { fData } from '../../utils/format-number';
 
 // ----------------------------------------------------------------------
 

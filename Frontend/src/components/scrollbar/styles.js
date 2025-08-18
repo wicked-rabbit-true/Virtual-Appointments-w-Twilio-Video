@@ -1,5 +1,4 @@
-// import SimpleBar from 'simplebar-react'; // Package not installed
-
+import SimpleBar from 'simplebar-react';
 import { alpha, styled } from '@mui/material/styles';
 
 // ----------------------------------------------------------------------

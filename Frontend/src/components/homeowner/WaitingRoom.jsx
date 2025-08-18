@@ -1,21 +1,23 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { motion } from 'framer-motion';
+import { useSnackbar } from 'notistack';
+import { useNavigate } from 'react-router-dom';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
+
+import PersonIcon from '@mui/icons-material/Person';
+import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 import {
   Box,
-  Typography,
-  Container,
-  Paper,
-  LinearProgress,
   Chip,
+  Paper,
   Avatar,
+  Container,
+  Typography,
+  LinearProgress,
   CircularProgress,
 } from '@mui/material';
-import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
-import { useSnackbar } from 'notistack';
+
 import { homeownerAPI } from '../../config/api';
 import socketService from '../../services/socketService';
-import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
-import PersonIcon from '@mui/icons-material/Person';
 
 const WaitingRoom = () => {
   const navigate = useNavigate();
@@ -49,7 +51,7 @@ const WaitingRoom = () => {
     } catch (error) {
       console.error('Error fetching queue status:', error);
     }
-  }, [navigate, enqueueSnackbar]);
+  }, [navigate]);
 
   const initializeWaitingRoom = useCallback(async () => {
 
@@ -66,7 +68,7 @@ const WaitingRoom = () => {
       if (existingSessionId) {
         try {
             await fetchQueueStatus(existingSessionId);
-            if(queueStatus.position == 0) {
+            if(queueStatus.position === 0) {
               localStorage.removeItem('sessionId');
             } else {
                 // If successful, setup socket and finish
@@ -142,7 +144,7 @@ const WaitingRoom = () => {
       initializationRef.current.inProgress = false;
       setLoading(false);
     }
-  }, [navigate, enqueueSnackbar, fetchQueueStatus]);
+  }, [navigate, enqueueSnackbar, fetchQueueStatus, queueStatus.position]);
 
   useEffect(() => {
     initializeWaitingRoom();

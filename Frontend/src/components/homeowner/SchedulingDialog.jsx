@@ -1,30 +1,32 @@
-import React, { useState } from 'react';
+import * as yup from 'yup';
 import PropTypes from 'prop-types';
-import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  TextField,
-  Box,
-  Typography,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  Grid,
-  IconButton,
-} from '@mui/material';
 import { motion } from 'framer-motion';
+import React, { useState } from 'react';
+import { useSnackbar } from 'notistack';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
-import * as yup from 'yup';
-import { useSnackbar } from 'notistack';
-import { schedulingAPI } from '../../config/api';
+
 import CloseIcon from '@mui/icons-material/Close';
-import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
+import {
+  Box,
+  Grid,
+  Dialog,
+  Button,
+  Select,
+  MenuItem,
+  TextField,
+  Typography,
+  InputLabel,
+  IconButton,
+  DialogTitle,
+  FormControl,
+  DialogContent,
+  DialogActions,
+} from '@mui/material';
+
+import { schedulingAPI } from '../../config/api';
 
 const schema = yup.object({
   name: yup.string().required('Name is required').min(2, 'Name must be at least 2 characters'),

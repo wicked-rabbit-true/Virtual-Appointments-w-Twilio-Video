@@ -6,7 +6,7 @@ import { alpha } from '@mui/material/styles';
 import IconButton from '@mui/material/IconButton';
 import ListItemText from '@mui/material/ListItemText';
 
-import { fData } from 'src/utils/format-number.js';
+import { fData } from '../../utils/format-number';
 
 import Iconify from '../iconify';
 import { varFade } from '../animate';

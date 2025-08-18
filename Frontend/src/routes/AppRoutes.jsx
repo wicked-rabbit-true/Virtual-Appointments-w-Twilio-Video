@@ -1,22 +1,21 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Route, Routes, Navigate } from 'react-router-dom';
 
+// Agent Components
+import Dashboard from '../components/agent/Dashboard';
+import LoginScreen from '../components/agent/LoginScreen';
+import WaitingRoom from '../components/homeowner/WaitingRoom';
+import RegisterScreen from '../components/agent/RegisterScreen';
 // Homeowner Components
 import WelcomeScreen from '../components/homeowner/WelcomeScreen';
 import NameInputScreen from '../components/homeowner/NameInputScreen';
-import PrequalifyingScreen from '../components/homeowner/PrequalifyingScreen';
-import WaitingRoom from '../components/homeowner/WaitingRoom';
 import VideoCallScreen from '../components/homeowner/VideoCallScreen';
-import PostEvaluationScreen from '../components/homeowner/PostEvaluationScreen';
-
-// Agent Components
-import LoginScreen from '../components/agent/LoginScreen';
-import RegisterScreen from '../components/agent/RegisterScreen';
-import Dashboard from '../components/agent/Dashboard';
-import VideoEvaluationScreen from '../components/agent/VideoEvaluationScreen';
 import EvaluationHistory from '../components/agent/EvaluationHistory';
 import SchedulingManagement from '../components/agent/SchedulingManagement';
+import PrequalifyingScreen from '../components/homeowner/PrequalifyingScreen';
+import VideoEvaluationScreen from '../components/agent/VideoEvaluationScreen';
+import PostEvaluationScreen from '../components/homeowner/PostEvaluationScreen';
 
 // Protected Route Component
 const ProtectedRoute = ({ children }) => {

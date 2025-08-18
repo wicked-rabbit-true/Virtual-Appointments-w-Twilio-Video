@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { forwardRef } from 'react';
-// import { LazyLoadImage } from 'react-lazy-load-image-component'; // Package not installed
+import { LazyLoadImage } from 'react-lazy-load-image-component';
 
 import Box from '@mui/material/Box';
 import { alpha, useTheme } from '@mui/material/styles';

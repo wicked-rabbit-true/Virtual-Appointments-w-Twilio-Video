@@ -1,26 +1,27 @@
 import React, { useState } from 'react';
+import { useSnackbar } from 'notistack';
+import { useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import {
   Box,
-  Button,
-  Typography,
-  Container,
-  Paper,
-  FormControl,
-  FormLabel,
-  RadioGroup,
-  FormControlLabel,
-  Radio,
-  TextField,
-  CircularProgress,
-  Stepper,
   Step,
+  Paper,
+  Radio,
+  Button,
+  Stepper,
+  Container,
+  FormLabel,
   StepLabel,
+  TextField,
+  RadioGroup,
+  Typography,
+  FormControl,
+  CircularProgress,
+  FormControlLabel,
 } from '@mui/material';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
-import { useSnackbar } from 'notistack';
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 
 // Sample prequalifying questions
 const questions = [
@@ -57,6 +58,11 @@ const PrequalifyingScreen = () => {
       ...prev,
       [questionId]: answer,
     }));
+  };
+
+  const getButtonText = () => {
+    const isLastQuestion = currentQuestion === questions.length - 1;
+    return isLastQuestion ? 'Continue to Waiting Room' : 'Next';
   };
 
   const handleNext = () => {
@@ -110,7 +116,6 @@ const PrequalifyingScreen = () => {
   };
 
   const currentQ = questions[currentQuestion];
-  const isLastQuestion = currentQuestion === questions.length - 1;
 
   const renderQuestion = () => {
     switch (currentQ.type) {
@@ -293,7 +298,7 @@ const PrequalifyingScreen = () => {
                 >
                   {loading 
                     ? 'Processing...' 
-                    : (isLastQuestion ? 'Continue to Waiting Room' : 'Next')}
+                    : getButtonText()}
                 </Button>
               </motion.div>
             </Box>
