@@ -1,25 +1,23 @@
-import React, { useState, useEffect } from 'react';
-
-import {
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  Container,
-  Divider,
-  Paper,
-  TextField,
-  Typography,
-} from '@mui/material';
-
 import { motion } from 'framer-motion';
 import { useSnackbar } from 'notistack';
 import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
 
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import HomeIcon from '@mui/icons-material/Home';
 import LaunchIcon from '@mui/icons-material/Launch';
+import CloudUploadIcon from '@mui/icons-material/CloudUpload';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import {
+  Box,
+  Chip,
+  Paper,
+  Button,
+  Divider,
+  Container,
+  TextField,
+  Typography,
+  CircularProgress,
+} from '@mui/material';
 
 import { homeownerAPI } from '../../config/api';
 

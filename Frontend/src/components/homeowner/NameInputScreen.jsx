@@ -1,23 +1,21 @@
-import React, { useState } from 'react';
-
-import {
-  Box,
-  Button,
-  CircularProgress,
-  Container,
-  Paper,
-  TextField,
-  Typography,
-} from '@mui/material';
-
+import * as yup from 'yup';
 import { motion } from 'framer-motion';
 import { useSnackbar } from 'notistack';
+import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
-import * as yup from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import {
+  Box,
+  Paper,
+  Button,
+  Container,
+  TextField,
+  Typography,
+  CircularProgress,
+} from '@mui/material';
 
 const schema = yup.object({
   name: yup.string().required('Name is required').min(2, 'Name must be at least 2 characters'),
