@@ -13,7 +13,7 @@ const server = http.createServer(app);
 // Initialize Socket.IO
 const io = socketIo(server, {
   cors: {
-    origin: process.env.FRONTEND_URL || 'https://virtual-appointments-w-twilio-video-htfzf16is.vercel.app',
+    origin: process.env.FRONTEND_URL || 'http://localhost:3031',
     methods: ['GET', 'POST'],
     credentials: true
   }
