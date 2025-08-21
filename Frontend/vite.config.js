@@ -36,14 +36,7 @@ export default defineConfig({
     port: 3031,
   },
   build: {
-    rollupOptions: {
-      external: ['twilio-video'],
-      output: {
-        globals: {
-          'twilio-video': 'Video'
-        }
-      }
-    }
+    // Removed external twilio-video config since we're using npm package
   },
   define: {
     global: 'globalThis'

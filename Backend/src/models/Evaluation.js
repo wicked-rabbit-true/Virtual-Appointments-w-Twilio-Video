@@ -28,7 +28,9 @@ const evaluationSchema = new mongoose.Schema({
   outcome: {
     type: String,
     enum: ['book_install', 'follow_up_later', 'not_a_fit'],
-    required: true
+    required: function() {
+      return this.status === 'completed';
+    }
   },
   agentNotes: {
     type: String,

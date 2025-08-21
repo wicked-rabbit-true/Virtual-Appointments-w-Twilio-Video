@@ -1,5 +1,5 @@
-// Using global Twilio Video from CDN
-const { Video } = window;
+// Import Twilio Video from npm package
+import Video from 'twilio-video';
 
 class VideoService {
   constructor() {

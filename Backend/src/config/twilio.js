@@ -24,9 +24,10 @@ const generateAccessToken = (identity, roomName) => {
   return token.toJwt();
 };
 
-// Create a video room
+// Create a video room (or return existing active room)
 const createRoom = async (roomName) => {
   try {
+    // First, try to create the room
     const room = await client.video.v1.rooms.create({
       uniqueName: roomName,
       type: 'group',
@@ -34,6 +35,32 @@ const createRoom = async (roomName) => {
     });
     return room;
   } catch (error) {
+    // If room already exists (error code 53113), try to fetch it
+    if (error.code === 53113) {
+      console.log(`Room ${roomName} already exists, fetching existing room...`);
+      try {
+        const existingRoom = await client.video.v1.rooms(roomName).fetch();
+        
+        // If the room is completed, create a new one with timestamp
+        if (existingRoom.status === 'completed') {
+          const newRoomName = `${roomName}_${Date.now()}`;
+          console.log(`Existing room is completed, creating new room: ${newRoomName}`);
+          return await client.video.v1.rooms.create({
+            uniqueName: newRoomName,
+            type: 'group',
+            maxParticipants: 2
+          });
+        }
+        
+        // If the room is still active, return it
+        console.log(`Reusing existing active room: ${roomName}`);
+        return existingRoom;
+      } catch (fetchError) {
+        console.error('Error fetching existing room:', fetchError);
+        throw fetchError;
+      }
+    }
+    
     console.error('Error creating room:', error);
     throw error;
   }

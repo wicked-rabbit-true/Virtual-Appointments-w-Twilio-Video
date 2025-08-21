@@ -49,6 +49,9 @@ const joinEvaluation = async (req, res) => {
     // Create Twilio room
     const roomName = `room_${homeowner._id}`;
     const twilioRoom = await createRoom(roomName);
+    
+    // Use the actual room name from Twilio (might be different if timestamped)
+    const actualRoomName = twilioRoom.uniqueName || roomName;
 
     // Create evaluation record
     const evaluation = new Evaluation({
@@ -65,8 +68,8 @@ const joinEvaluation = async (req, res) => {
     await homeowner.save();
 
     // Generate access tokens for both participants
-    const agentToken = generateAccessToken(`agent_${agentId}`, roomName);
-    const homeownerToken = generateAccessToken(`homeowner_${homeowner.sessionId}`, roomName);
+    const agentToken = generateAccessToken(`agent_${agentId}`, actualRoomName);
+    const homeownerToken = generateAccessToken(`homeowner_${homeowner.sessionId}`, actualRoomName);
 
     // Emit socket events
     if (req.io) {
@@ -76,7 +79,7 @@ const joinEvaluation = async (req, res) => {
       });
 
       req.io.to(`homeowner_${homeowner.sessionId}`).emit('call_started', {
-        roomName,
+        roomName: actualRoomName,
         token: homeownerToken
       });
     }
@@ -86,7 +89,7 @@ const joinEvaluation = async (req, res) => {
       data: {
         evaluation: {
           id: evaluation._id,
-          roomName,
+          roomName: actualRoomName,
           agentToken,
           twilioRoomSid: twilioRoom.sid
         },
