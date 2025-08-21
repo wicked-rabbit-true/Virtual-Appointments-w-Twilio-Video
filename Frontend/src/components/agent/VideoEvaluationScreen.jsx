@@ -140,7 +140,7 @@ const VideoEvaluationScreen = () => {
 
     return () => {
       clearInterval(durationTimer);
-      videoService.disconnectFromRoom();
+      videoService.forceDisconnect();
     };
   }, [initializeVideoCall]);
 
@@ -170,7 +170,7 @@ const VideoEvaluationScreen = () => {
       await evaluationAPI.endEvaluation(evaluationData.evaluationId, data);
       
       // Disconnect from video
-      videoService.disconnectFromRoom();
+      videoService.forceDisconnect();
       
       // Clear evaluation data
       localStorage.removeItem('currentEvaluation');

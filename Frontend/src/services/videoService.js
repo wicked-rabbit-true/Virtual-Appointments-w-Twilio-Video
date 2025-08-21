@@ -6,6 +6,21 @@ class VideoService {
     this.room = null;
     this.localTracks = null;
     this.remoteParticipants = new Map();
+    
+    // Add cleanup on page unload to prevent duplicate connections
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeunload', () => {
+        this.forceDisconnect();
+      });
+      
+      // Also cleanup on visibility change (tab switching)
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && this.room) {
+          console.log('Tab hidden, maintaining connection...');
+          // Keep connection but could add logic here if needed
+        }
+      });
+    }
   }
 
   // Check media device permissions
@@ -28,8 +43,26 @@ class VideoService {
     }
   }
 
+  // Disconnect and cleanup any existing connection
+  forceDisconnect() {
+    if (this.room) {
+      console.log('Force disconnecting from existing room...');
+      this.room.disconnect();
+      this.room = null;
+    }
+    
+    if (this.localTracks) {
+      this.localTracks.forEach(track => {
+        track.stop();
+      });
+      this.localTracks = null;
+    }
+
+    this.remoteParticipants.clear();
+  }
+
   // Connect to video room with better error handling
-  async connectToRoom(token, roomName) {
+  async connectToRoom(token, roomName, retryOnDuplicate = true) {
     try {
       // Check media permissions first
       const { hasCamera, hasMicrophone } = await this.checkMediaPermissions();
@@ -102,6 +135,21 @@ class VideoService {
         throw new Error('Camera or microphone is being used by another application. Please close other applications and try again.');
       } else if (error.name === 'OverconstrainedError') {
         throw new Error('Camera or microphone constraints could not be satisfied. Please check your device settings.');
+      } else if (error.message && error.message.includes('duplicate identity')) {
+        if (retryOnDuplicate) {
+          console.log('Duplicate identity detected, cleaning up and retrying...');
+          
+          // Force disconnect any existing connections
+          this.forceDisconnect();
+          
+          // Wait a moment for cleanup
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          
+          // Retry once without retry flag to prevent infinite loop
+          return await this.connectToRoom(token, roomName, false);
+        } else {
+          throw new Error('You are already connected to this evaluation from another tab or window. Please close other instances and try again.');
+        }
       } else {
         throw new Error(`Failed to connect to video call: ${error.message}`);
       }
