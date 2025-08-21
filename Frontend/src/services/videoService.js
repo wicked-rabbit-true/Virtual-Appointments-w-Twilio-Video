@@ -8,28 +8,103 @@ class VideoService {
     this.remoteParticipants = new Map();
   }
 
-  // Connect to video room
+  // Check media device permissions
+  async checkMediaPermissions() {
+    try {
+      // Check if mediaDevices API is available
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Media devices not supported in this browser');
+      }
+
+      // Try to enumerate devices to check availability
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const hasCamera = devices.some(device => device.kind === 'videoinput');
+      const hasMicrophone = devices.some(device => device.kind === 'audioinput');
+
+      return { hasCamera, hasMicrophone, devices };
+    } catch (error) {
+      console.error('Error checking media permissions:', error);
+      return { hasCamera: false, hasMicrophone: false, devices: [] };
+    }
+  }
+
+  // Connect to video room with better error handling
   async connectToRoom(token, roomName) {
     try {
-      // Create local tracks
-      this.localTracks = await Video.createLocalTracks({
-        audio: true,
-        video: { width: 640, height: 480 }
-      });
+      // Check media permissions first
+      const { hasCamera, hasMicrophone } = await this.checkMediaPermissions();
+      
+      console.log('Media devices available:', { hasCamera, hasMicrophone });
+
+      // Create local tracks based on available devices
+      const trackOptions = {};
+      
+      if (hasMicrophone) {
+        trackOptions.audio = true;
+      } else {
+        console.warn('No microphone detected, joining without audio');
+        trackOptions.audio = false;
+      }
+
+      if (hasCamera) {
+        trackOptions.video = { width: 640, height: 480 };
+      } else {
+        console.warn('No camera detected, joining without video');
+        trackOptions.video = false;
+      }
+
+      // Only create tracks if we have at least one device
+      if (trackOptions.audio || trackOptions.video) {
+        try {
+          this.localTracks = await Video.createLocalTracks(trackOptions);
+        } catch (trackError) {
+          console.error('Error creating local tracks:', trackError);
+          
+          // Try with audio only
+          if (trackOptions.audio && trackOptions.video) {
+            console.log('Retrying with audio only...');
+            try {
+              this.localTracks = await Video.createLocalTracks({ audio: true });
+            } catch (audioError) {
+              console.error('Failed to create audio track:', audioError);
+              // Join without any local tracks
+              this.localTracks = [];
+            }
+          } else {
+            // Join without any local tracks
+            this.localTracks = [];
+          }
+        }
+      } else {
+        console.log('No media devices available, joining without local tracks');
+        this.localTracks = [];
+      }
 
       // Connect to room
       this.room = await Video.connect(token, {
         name: roomName,
         tracks: this.localTracks,
-        audio: true,
-        video: true
+        audio: !!trackOptions.audio,
+        video: !!trackOptions.video
       });
 
       console.log('Connected to room:', this.room.name);
       return this.room;
     } catch (error) {
       console.error('Error connecting to room:', error);
-      throw error;
+      
+      // Provide more specific error messages
+      if (error.name === 'NotFoundError') {
+        throw new Error('Camera or microphone not found. Please check your device connections and browser permissions.');
+      } else if (error.name === 'NotAllowedError') {
+        throw new Error('Camera and microphone access denied. Please allow access in your browser settings.');
+      } else if (error.name === 'NotReadableError') {
+        throw new Error('Camera or microphone is being used by another application. Please close other applications and try again.');
+      } else if (error.name === 'OverconstrainedError') {
+        throw new Error('Camera or microphone constraints could not be satisfied. Please check your device settings.');
+      } else {
+        throw new Error(`Failed to connect to video call: ${error.message}`);
+      }
     }
   }
 
@@ -121,6 +196,46 @@ class VideoService {
   // Check if connected to room
   isConnected() {
     return this.room && this.room.state === 'connected';
+  }
+
+  // Request media permissions explicitly
+  async requestMediaPermissions() {
+    try {
+      // Request both audio and video permissions
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: { width: 640, height: 480 }
+      });
+      
+      // Stop the stream immediately as we just wanted to request permissions
+      stream.getTracks().forEach(track => track.stop());
+      
+      return { success: true, message: 'Media permissions granted' };
+    } catch (error) {
+      console.error('Error requesting media permissions:', error);
+      
+      if (error.name === 'NotFoundError') {
+        return { 
+          success: false, 
+          message: 'Camera or microphone not found. Please check your device connections.' 
+        };
+      } else if (error.name === 'NotAllowedError') {
+        return { 
+          success: false, 
+          message: 'Camera and microphone access denied. Please allow access in your browser settings and refresh the page.' 
+        };
+      } else if (error.name === 'NotReadableError') {
+        return { 
+          success: false, 
+          message: 'Camera or microphone is being used by another application. Please close other applications and try again.' 
+        };
+      } else {
+        return { 
+          success: false, 
+          message: `Media access error: ${error.message}` 
+        };
+      }
+    }
   }
 }
 
