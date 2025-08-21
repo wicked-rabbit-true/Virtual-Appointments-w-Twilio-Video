@@ -5,18 +5,15 @@ const client = twilio(process.env.TWILIO_API_KEY, process.env.TWILIO_API_SECRET,
 });
 
 // Generate access token for video rooms
-const generateAccessToken = (identity, roomName, options = {}) => {
+const generateAccessToken = (identity, roomName) => {
   const AccessToken = twilio.jwt.AccessToken;
   const VideoGrant = AccessToken.VideoGrant;
-
-  // Add timestamp to identity if uniqueIdentity option is true
-  const finalIdentity = options.uniqueIdentity ? `${identity}_${Date.now()}` : identity;
 
   const token = new AccessToken(
     process.env.TWILIO_ACCOUNT_SID,
     process.env.TWILIO_API_KEY,
     process.env.TWILIO_API_SECRET,
-    { identity: finalIdentity }
+    { identity }
   );
 
   const videoGrant = new VideoGrant({
@@ -82,54 +79,9 @@ const completeRoom = async (roomSid) => {
   }
 };
 
-// Disconnect a specific participant from a room
-const disconnectParticipant = async (roomSid, participantSid) => {
-  try {
-    const participant = await client.video.v1.rooms(roomSid)
-      .participants(participantSid)
-      .update({ status: 'disconnected' });
-    return participant;
-  } catch (error) {
-    console.error('Error disconnecting participant:', error);
-    throw error;
-  }
-};
-
-// Get room participants to check for existing connections
-const getRoomParticipants = async (roomSid) => {
-  try {
-    const participants = await client.video.v1.rooms(roomSid).participants.list();
-    return participants;
-  } catch (error) {
-    console.error('Error getting room participants:', error);
-    throw error;
-  }
-};
-
-// Find and disconnect participant by identity
-const disconnectParticipantByIdentity = async (roomSid, identity) => {
-  try {
-    const participants = await getRoomParticipants(roomSid);
-    const existingParticipant = participants.find(p => p.identity === identity && p.status === 'connected');
-    
-    if (existingParticipant) {
-      console.log(`Disconnecting existing participant with identity: ${identity}`);
-      await disconnectParticipant(roomSid, existingParticipant.sid);
-      return true;
-    }
-    return false;
-  } catch (error) {
-    console.error('Error disconnecting participant by identity:', error);
-    throw error;
-  }
-};
-
 module.exports = {
   client,
   generateAccessToken,
   createRoom,
-  completeRoom,
-  disconnectParticipant,
-  getRoomParticipants,
-  disconnectParticipantByIdentity
+  completeRoom
 };

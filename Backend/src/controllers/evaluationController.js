@@ -1,6 +1,6 @@
 const Evaluation = require('../models/Evaluation');
 const Homeowner = require('../models/Homeowner');
-const { createRoom, completeRoom, generateAccessToken, disconnectParticipantByIdentity } = require('../config/twilio');
+const { createRoom, completeRoom, generateAccessToken } = require('../config/twilio');
 
 // Get queue of waiting homeowners (for agents)
 const getQueue = async (req, res) => {
@@ -67,22 +67,9 @@ const joinEvaluation = async (req, res) => {
     homeowner.status = 'in_call';
     await homeowner.save();
 
-    // Define participant identities
-    const agentIdentity = `agent_${agentId}`;
-    const homeownerIdentity = `homeowner_${homeowner.sessionId}`;
-
-    // Disconnect any existing participants with the same identities to prevent duplicate identity errors
-    try {
-      await disconnectParticipantByIdentity(twilioRoom.sid, agentIdentity);
-      await disconnectParticipantByIdentity(twilioRoom.sid, homeownerIdentity);
-    } catch (disconnectError) {
-      console.warn('Error disconnecting existing participants:', disconnectError);
-      // Continue anyway - this is not critical
-    }
-
     // Generate access tokens for both participants
-    const agentToken = generateAccessToken(agentIdentity, actualRoomName);
-    const homeownerToken = generateAccessToken(homeownerIdentity, actualRoomName);
+    const agentToken = generateAccessToken(`agent_${agentId}`, actualRoomName);
+    const homeownerToken = generateAccessToken(`homeowner_${homeowner.sessionId}`, actualRoomName);
 
     // Emit socket events
     if (req.io) {
@@ -215,85 +202,6 @@ const endEvaluation = async (req, res) => {
   }
 };
 
-// Reconnect to an existing evaluation (handles duplicate identity scenarios)
-const reconnectToEvaluation = async (req, res) => {
-  try {
-    const { evaluationId } = req.params;
-    const agentId = req.user._id;
-
-    // Find active evaluation
-    const evaluation = await Evaluation.findById(evaluationId)
-      .populate('homeowner', 'sessionId name status');
-
-    if (!evaluation) {
-      return res.status(404).json({
-        success: false,
-        message: 'Evaluation not found'
-      });
-    }
-
-    if (evaluation.status !== 'active') {
-      return res.status(400).json({
-        success: false,
-        message: 'Evaluation is not active'
-      });
-    }
-
-    if (evaluation.agent.toString() !== agentId.toString()) {
-      return res.status(403).json({
-        success: false,
-        message: 'Not authorized to reconnect to this evaluation'
-      });
-    }
-
-    // Define participant identities
-    const agentIdentity = `agent_${agentId}`;
-    const homeownerIdentity = `homeowner_${evaluation.homeowner.sessionId}`;
-
-    // Disconnect existing participants with same identities
-    try {
-      await disconnectParticipantByIdentity(evaluation.twilioRoomSid, agentIdentity);
-      await disconnectParticipantByIdentity(evaluation.twilioRoomSid, homeownerIdentity);
-    } catch (disconnectError) {
-      console.warn('Error disconnecting existing participants during reconnect:', disconnectError);
-    }
-
-    // Generate new access tokens
-    const agentToken = generateAccessToken(agentIdentity, evaluation.twilioRoomSid);
-    const homeownerToken = generateAccessToken(homeownerIdentity, evaluation.twilioRoomSid);
-
-    // Notify homeowner of reconnection
-    if (req.io) {
-      req.io.to(`homeowner_${evaluation.homeowner.sessionId}`).emit('agent_reconnected', {
-        token: homeownerToken
-      });
-    }
-
-    res.json({
-      success: true,
-      data: {
-        evaluation: {
-          id: evaluation._id,
-          roomName: evaluation.twilioRoomSid,
-          agentToken,
-          twilioRoomSid: evaluation.twilioRoomSid
-        },
-        homeowner: {
-          id: evaluation.homeowner._id,
-          name: evaluation.homeowner.name,
-          sessionId: evaluation.homeowner.sessionId
-        }
-      }
-    });
-  } catch (error) {
-    console.error('Reconnect to evaluation error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Internal server error'
-    });
-  }
-};
-
 // Get evaluation history (for agents)
 const getEvaluationHistory = async (req, res) => {
   try {
@@ -333,6 +241,5 @@ module.exports = {
   getQueue,
   joinEvaluation,
   endEvaluation,
-  reconnectToEvaluation,
   getEvaluationHistory
 };
