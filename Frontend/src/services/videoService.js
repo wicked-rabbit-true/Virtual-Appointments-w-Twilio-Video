@@ -24,6 +24,7 @@ class VideoService {
   }
 
   // Check media device permissions
+  // eslint-disable-next-line class-methods-use-this
   async checkMediaPermissions() {
     try {
       // Check if mediaDevices API is available
@@ -146,10 +147,9 @@ class VideoService {
           await new Promise(resolve => setTimeout(resolve, 1000));
           
           // Retry once without retry flag to prevent infinite loop
-          return await this.connectToRoom(token, roomName, false);
-        } else {
-          throw new Error('You are already connected to this evaluation from another tab or window. Please close other instances and try again.');
+          return this.connectToRoom(token, roomName, false);
         }
+        throw new Error('You are already connected to this evaluation from another tab or window. Please close other instances and try again.');
       } else {
         throw new Error(`Failed to connect to video call: ${error.message}`);
       }
@@ -247,6 +247,7 @@ class VideoService {
   }
 
   // Request media permissions explicitly
+  // eslint-disable-next-line class-methods-use-this
   async requestMediaPermissions() {
     try {
       // Request both audio and video permissions
@@ -267,22 +268,23 @@ class VideoService {
           success: false, 
           message: 'Camera or microphone not found. Please check your device connections.' 
         };
-      } else if (error.name === 'NotAllowedError') {
+      }
+      if (error.name === 'NotAllowedError') {
         return { 
           success: false, 
           message: 'Camera and microphone access denied. Please allow access in your browser settings and refresh the page.' 
         };
-      } else if (error.name === 'NotReadableError') {
+      }
+      if (error.name === 'NotReadableError') {
         return { 
           success: false, 
           message: 'Camera or microphone is being used by another application. Please close other applications and try again.' 
         };
-      } else {
-        return { 
-          success: false, 
-          message: `Media access error: ${error.message}` 
-        };
       }
+      return { 
+        success: false, 
+        message: `Media access error: ${error.message}` 
+      };
     }
   }
 }
