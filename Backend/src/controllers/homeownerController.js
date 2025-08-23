@@ -147,9 +147,10 @@ const getVideoToken = async (req, res) => {
       });
     }
 
-    // Generate Twilio access token
+    // Generate Twilio access token with timestamp to ensure uniqueness
+    const timestamp = Date.now();
     const token = generateAccessToken(
-      `homeowner_${homeowner.sessionId}`,
+      `homeowner_${homeowner.sessionId}_${timestamp}`,
       `room_${homeowner._id}`
     );
 

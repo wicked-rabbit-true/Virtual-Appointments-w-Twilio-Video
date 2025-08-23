@@ -1,6 +1,16 @@
 // Import Twilio Video from npm package
 import Video from 'twilio-video';
 
+/**
+ * VideoService handles Twilio Video connections with robust duplicate identity handling.
+ * 
+ * Key features for duplicate identity prevention:
+ * - Timestamps in participant identities ensure uniqueness
+ * - Automatic token refresh on duplicate identity errors
+ * - Comprehensive cleanup on page unload/hide events
+ * - Connection health monitoring and recovery
+ */
+
 class VideoService {
   constructor() {
     this.room = null;
@@ -9,7 +19,13 @@ class VideoService {
     
     // Add cleanup on page unload to prevent duplicate connections
     if (typeof window !== 'undefined') {
+      // Cleanup on page unload
       window.addEventListener('beforeunload', () => {
+        this.forceDisconnect();
+      });
+      
+      // Cleanup on page hide (covers tab close, navigation, etc.)
+      document.addEventListener('pagehide', () => {
         this.forceDisconnect();
       });
       
@@ -18,6 +34,13 @@ class VideoService {
         if (document.hidden && this.room) {
           console.log('Tab hidden, maintaining connection...');
           // Keep connection but could add logic here if needed
+        }
+      });
+      
+      // Handle focus events to detect when user returns to tab
+      window.addEventListener('focus', () => {
+        if (this.room && this.room.state === 'disconnected') {
+          console.log('Tab focused but room disconnected, may need to reconnect');
         }
       });
     }
@@ -46,20 +69,43 @@ class VideoService {
 
   // Disconnect and cleanup any existing connection
   forceDisconnect() {
-    if (this.room) {
-      console.log('Force disconnecting from existing room...');
-      this.room.disconnect();
-      this.room = null;
-    }
+    console.log('Force disconnecting and cleaning up...');
     
-    if (this.localTracks) {
-      this.localTracks.forEach(track => {
-        track.stop();
-      });
-      this.localTracks = null;
-    }
+    try {
+      // Disconnect from room if connected
+      if (this.room) {
+        console.log('Disconnecting from room:', this.room.name);
+        this.room.disconnect();
+        this.room = null;
+      }
+      
+      // Stop and clean up local tracks
+      if (this.localTracks) {
+        this.localTracks.forEach(track => {
+          try {
+            track.stop();
+          } catch (error) {
+            console.warn('Error stopping track:', error);
+          }
+        });
+        this.localTracks = null;
+      }
 
-    this.remoteParticipants.clear();
+      // Clear remote participants
+      this.remoteParticipants.clear();
+      
+      // Force cleanup of any remaining video elements
+      const videoElements = document.querySelectorAll('video');
+      videoElements.forEach(video => {
+        if (video.srcObject) {
+          video.srcObject = null;
+        }
+      });
+      
+      console.log('Force disconnect cleanup completed');
+    } catch (error) {
+      console.error('Error during force disconnect:', error);
+    }
   }
 
   // Connect to video room with better error handling
@@ -138,16 +184,37 @@ class VideoService {
         throw new Error('Camera or microphone constraints could not be satisfied. Please check your device settings.');
       } else if (error.message && error.message.includes('duplicate identity')) {
         if (retryOnDuplicate) {
-          console.log('Duplicate identity detected, cleaning up and retrying...');
+          console.log('Duplicate identity detected, attempting cleanup and token refresh...');
           
           // Force disconnect any existing connections
           this.forceDisconnect();
           
-          // Wait a moment for cleanup
-          await new Promise(resolve => setTimeout(resolve, 1000));
+          // Wait for cleanup to complete
+          await new Promise(resolve => setTimeout(resolve, 2000));
           
-          // Retry once without retry flag to prevent infinite loop
-          return this.connectToRoom(token, roomName, false);
+          try {
+            // Request a new token with fresh identity from backend
+            const response = await fetch('/api/homeowner/video-token', {
+              method: 'GET',
+              credentials: 'include',
+              headers: {
+                'Content-Type': 'application/json'
+              }
+            });
+            
+            if (response.ok) {
+              const { data } = await response.json();
+              console.log('Got fresh token, retrying connection...');
+              
+              // Retry with new token (without retry flag to prevent infinite loop)
+              return this.connectToRoom(data.token, data.roomName, false);
+            } else {
+              throw new Error('Failed to get fresh token');
+            }
+          } catch (tokenError) {
+            console.error('Failed to refresh token:', tokenError);
+            throw new Error('Connection failed due to duplicate identity. Please refresh the page and try again.');
+          }
         }
         throw new Error('You are already connected to this evaluation from another tab or window. Please close other instances and try again.');
       } else {
@@ -286,6 +353,43 @@ class VideoService {
         message: `Media access error: ${error.message}` 
       };
     }
+  }
+
+  // Method to check connection health and recover if needed
+  async checkConnectionHealth() {
+    if (this.room) {
+      const roomState = this.room.state;
+      console.log('Room state:', roomState);
+      
+      if (roomState === 'disconnected') {
+        console.log('Room disconnected, connection may need recovery');
+        this.room = null;
+        return { connected: false, needsRecovery: true };
+      }
+      
+      if (roomState === 'connected') {
+        return { connected: true, needsRecovery: false };
+      }
+      
+      if (roomState === 'connecting' || roomState === 'reconnecting') {
+        return { connected: false, needsRecovery: false, connecting: true };
+      }
+    }
+    
+    return { connected: false, needsRecovery: false };
+  }
+
+  // Get connection status for UI updates
+  getConnectionStatus() {
+    if (!this.room) {
+      return { status: 'disconnected', participants: 0 };
+    }
+    
+    return {
+      status: this.room.state,
+      participants: this.room.participants.size + 1, // +1 for local participant
+      roomName: this.room.name
+    };
   }
 }
 

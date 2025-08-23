@@ -67,9 +67,10 @@ const joinEvaluation = async (req, res) => {
     homeowner.status = 'in_call';
     await homeowner.save();
 
-    // Generate access tokens for both participants
-    const agentToken = generateAccessToken(`agent_${agentId}`, actualRoomName);
-    const homeownerToken = generateAccessToken(`homeowner_${homeowner.sessionId}`, actualRoomName);
+    // Generate access tokens for both participants with timestamps for uniqueness
+    const timestamp = Date.now();
+    const agentToken = generateAccessToken(`agent_${agentId}_${timestamp}`, actualRoomName);
+    const homeownerToken = generateAccessToken(`homeowner_${homeowner.sessionId}_${timestamp}`, actualRoomName);
 
     // Emit socket events
     if (req.io) {

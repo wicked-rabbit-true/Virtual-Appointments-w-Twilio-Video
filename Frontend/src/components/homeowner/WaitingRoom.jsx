@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { useSnackbar } from 'notistack';
 import { useNavigate } from 'react-router-dom';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 
 import PersonIcon from '@mui/icons-material/Person';
 import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
@@ -22,13 +22,13 @@ import socketService from '../../services/socketService';
 const WaitingRoom = () => {
   const navigate = useNavigate();
   const { enqueueSnackbar } = useSnackbar();
-  
+  const [loading, setLoading] = useState(true);
   const [queueStatus, setQueueStatus] = useState({
     position: 0,
     status: 'waiting',
   });
-  const [loading, setLoading] = useState(true);
   const [progress, setProgress] = useState(0);
+  const initializedRef = useRef(false); // Ref to track initialization
 
   const fetchQueueStatus = useCallback(async (sessionId) => {
     try {
@@ -95,7 +95,10 @@ const WaitingRoom = () => {
   }, [navigate, enqueueSnackbar, fetchQueueStatus]);
 
   useEffect(() => {
-    initializeWaitingRoom();
+    if (!initializedRef.current) {
+      initializedRef.current = true; // Mark as initialized
+      initializeWaitingRoom(); // Call it directly
+    }
     return () => {
       socketService.removeAllListeners('call_started');
       socketService.removeAllListeners('queue_updated');

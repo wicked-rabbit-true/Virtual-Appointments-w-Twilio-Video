@@ -99,6 +99,7 @@ const VideoCallScreen = () => {
 
       room.on('disconnected', () => {
         console.log('Room disconnected');
+        videoService.forceDisconnect();
         setConnected(false);
       });
 
