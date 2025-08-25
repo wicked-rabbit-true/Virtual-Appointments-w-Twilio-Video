@@ -30,6 +30,7 @@ class VideoService {
     }
   }
 
+  // eslint-disable-next-line class-methods-use-this
   async checkMediaPermissions() {
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -146,6 +147,7 @@ class VideoService {
       return this.room;
     } catch (error) {
       console.error('Error connecting to room:', error);
+      throw error;
     }
   }
 
