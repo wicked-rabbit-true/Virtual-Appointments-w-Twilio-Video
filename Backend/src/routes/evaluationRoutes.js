@@ -4,8 +4,7 @@ const {
   getQueue,
   joinEvaluation,
   endEvaluation,
-  getEvaluationHistory,
-  getAgentVideoToken
+  getEvaluationHistory
 } = require('../controllers/evaluationController');
 const { authenticateToken, requireAgent } = require('../middlewares/auth');
 
@@ -20,8 +19,5 @@ router.put('/:evaluationId/end', authenticateToken, requireAgent, endEvaluation)
 
 // GET /api/evaluation/history
 router.get('/history', authenticateToken, requireAgent, getEvaluationHistory);
-
-// GET /api/evaluation/video-token
-router.get('/video-token', authenticateToken, requireAgent, getAgentVideoToken);
 
 module.exports = router;

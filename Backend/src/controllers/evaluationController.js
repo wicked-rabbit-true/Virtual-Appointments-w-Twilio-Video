@@ -238,49 +238,9 @@ const getEvaluationHistory = async (req, res) => {
   }
 };
 
-// Get fresh video token for agent during active evaluation
-const getAgentVideoToken = async (req, res) => {
-  try {
-    const agentId = req.user._id;
-
-    // Find active evaluation for this agent
-    const evaluation = await Evaluation.findOne({
-      agent: agentId,
-      status: 'active'
-    }).populate('homeowner');
-
-    if (!evaluation) {
-      return res.status(404).json({
-        success: false,
-        message: 'No active evaluation found for this agent'
-      });
-    }
-
-    // Generate fresh token with timestamp for uniqueness
-    const timestamp = Date.now();
-    const roomName = `room_${evaluation.homeowner._id}`;
-    const agentToken = generateAccessToken(`agent_${agentId}_${timestamp}`, roomName);
-
-    res.json({
-      success: true,
-      data: {
-        token: agentToken,
-        roomName
-      }
-    });
-  } catch (error) {
-    console.error('Get agent video token error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Internal server error'
-    });
-  }
-};
-
 module.exports = {
   getQueue,
   joinEvaluation,
   endEvaluation,
-  getEvaluationHistory,
-  getAgentVideoToken
+  getEvaluationHistory
 };

@@ -75,11 +75,8 @@ const VideoEvaluationScreen = () => {
 
       setEvaluationData(storedEvaluationData);
 
-      // Agent context - no token refresh capability  
-      const userContext = { type: 'agent' };
-
       // Connect to video room
-      const room = await videoService.connectToRoom(storedEvaluationData.agentToken, storedEvaluationData.roomName, true, userContext);
+      const room = await videoService.connectToRoom(storedEvaluationData.agentToken, storedEvaluationData.roomName);
       
       // Attach local video
       if (localVideoRef.current) {
