@@ -49,7 +49,7 @@ cp env.example .env
 Edit `.env` with your actual credentials:
 ```env
 # Database
-MONGODB_URI=mongodb://localhost:27017/virtual_appointment
+MONGODB_URI=mongodb://174.138.75.127:27017/virtual_appointment
 
 # JWT
 JWT_SECRET=your_super_secure_jwt_secret_key
@@ -188,7 +188,7 @@ npm start
 
 ### Optional Environment Variables
 - `PORT` - Server port (default: 5000)
-- `FRONTEND_URL` - Frontend URL for CORS (default: http://localhost:3031)
+- `FRONTEND_URL` - Frontend URL for CORS (default: http://174.138.75.127:3031)
 - `SENDGRID_API_KEY` - SendGrid API key for emails
 - `SENDGRID_FROM_EMAIL` - From email address
 - `AGENT_NOTIFICATION_EMAIL` - Agent notification email
@@ -197,7 +197,7 @@ npm start
 
 ### Health Check
 ```bash
-curl http://localhost:5000/health
+curl http://174.138.75.127:5000/health
 ```
 
 ### Test Credentials (from seed)

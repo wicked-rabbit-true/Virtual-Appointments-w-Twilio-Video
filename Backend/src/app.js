@@ -17,7 +17,7 @@ connectDB();
 
 // Middleware
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:3031',
+  origin: process.env.FRONTEND_URL || 'http://174.138.75.127:3031',
   credentials: true
 }));
 

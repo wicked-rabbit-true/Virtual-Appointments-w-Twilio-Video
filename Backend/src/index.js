@@ -13,7 +13,7 @@ const server = http.createServer(app);
 // Initialize Socket.IO
 const io = socketIo(server, {
   cors: {
-    origin: process.env.FRONTEND_URL || 'http://localhost:3031',
+    origin: process.env.FRONTEND_URL || 'http://174.138.75.127:3031',
     methods: ['GET', 'POST'],
     credentials: true
   }
@@ -78,6 +78,6 @@ io.on('connection', (socket) => {
 // Start server
 server.listen(PORT, () => {
   console.log(`🚀 Video Evaluation Platform API running on port ${PORT}`);
-  console.log(`📱 Frontend URL: ${process.env.FRONTEND_URL || 'http://localhost:3031'}`);
-  console.log(`📊 Health check: http://localhost:${PORT}/health`);
+  console.log(`📱 Frontend URL: ${process.env.FRONTEND_URL || 'http://174.138.75.127:3031'}`);
+  console.log(`📊 Health check: http://174.138.75.127:${PORT}/health`);
 });

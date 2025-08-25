@@ -69,7 +69,7 @@ npm run db:seed
 npm run dev
 ```
 
-The backend will run on http://localhost:5000
+The backend will run on http://174.138.75.127:5000
 
 ### 2. Frontend Setup
 
@@ -83,7 +83,7 @@ npm install
 npm run dev
 ```
 
-The frontend will run on http://localhost:3000
+The frontend will run on http://174.138.75.127:3000
 
 ## Environment Configuration
 
@@ -91,18 +91,18 @@ The frontend will run on http://localhost:3000
 ```bash
 PORT=5000
 NODE_ENV=development
-MONGODB_URI=mongodb://localhost:27017/video-evaluation-platform
+MONGODB_URI=mongodb://174.138.75.127:27017/video-evaluation-platform
 JWT_SECRET=your-super-secret-jwt-key-here
 JWT_EXPIRES_IN=7d
 TWILIO_ACCOUNT_SID=your-twilio-account-sid
 TWILIO_API_KEY=your-twilio-api-key
 TWILIO_API_SECRET=your-twilio-api-secret
-FRONTEND_URL=http://localhost:3000
+FRONTEND_URL=http://174.138.75.127:3000
 ```
 
 ### Frontend (.env)
 ```bash
-VITE_API_BASE_URL=http://localhost:5000/api
+VITE_API_BASE_URL=http://174.138.75.127:5000/api
 ```
 
 ## Default Login Credentials
