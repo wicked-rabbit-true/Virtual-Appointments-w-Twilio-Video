@@ -1,43 +1,27 @@
 // Import Twilio Video from npm package
 import Video from 'twilio-video';
 
-/**
- * VideoService handles Twilio Video connections with robust duplicate identity handling.
- * 
- * Key features for duplicate identity prevention:
- * - Timestamps in participant identities ensure uniqueness
- * - Automatic token refresh on duplicate identity errors
- * - Comprehensive cleanup on page unload/hide events
- * - Connection health monitoring and recovery
- */
-
 class VideoService {
   constructor() {
     this.room = null;
     this.localTracks = null;
     this.remoteParticipants = new Map();
     
-    // Add cleanup on page unload to prevent duplicate connections
     if (typeof window !== 'undefined') {
-      // Cleanup on page unload
       window.addEventListener('beforeunload', () => {
         this.forceDisconnect();
       });
       
-      // Cleanup on page hide (covers tab close, navigation, etc.)
       document.addEventListener('pagehide', () => {
         this.forceDisconnect();
       });
       
-      // Also cleanup on visibility change (tab switching)
       document.addEventListener('visibilitychange', () => {
         if (document.hidden && this.room) {
           console.log('Tab hidden, maintaining connection...');
-          // Keep connection but could add logic here if needed
         }
       });
       
-      // Handle focus events to detect when user returns to tab
       window.addEventListener('focus', () => {
         if (this.room && this.room.state === 'disconnected') {
           console.log('Tab focused but room disconnected, may need to reconnect');
@@ -46,11 +30,8 @@ class VideoService {
     }
   }
 
-  // Check media device permissions
-  // eslint-disable-next-line class-methods-use-this
   async checkMediaPermissions() {
     try {
-      // Check if mediaDevices API is available
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error('Media devices not supported in this browser');
       }
@@ -108,15 +89,12 @@ class VideoService {
     }
   }
 
-  // Connect to video room with better error handling
-  async connectToRoom(token, roomName, retryOnDuplicate = true) {
+  async connectToRoom(token, roomName) {
     try {
-      // Check media permissions first
       const { hasCamera, hasMicrophone } = await this.checkMediaPermissions();
       
       console.log('Media devices available:', { hasCamera, hasMicrophone });
 
-      // Create local tracks based on available devices
       const trackOptions = {};
       
       if (hasMicrophone) {
@@ -133,25 +111,21 @@ class VideoService {
         trackOptions.video = false;
       }
 
-      // Only create tracks if we have at least one device
       if (trackOptions.audio || trackOptions.video) {
         try {
           this.localTracks = await Video.createLocalTracks(trackOptions);
         } catch (trackError) {
           console.error('Error creating local tracks:', trackError);
           
-          // Try with audio only
           if (trackOptions.audio && trackOptions.video) {
             console.log('Retrying with audio only...');
             try {
               this.localTracks = await Video.createLocalTracks({ audio: true });
             } catch (audioError) {
               console.error('Failed to create audio track:', audioError);
-              // Join without any local tracks
               this.localTracks = [];
             }
           } else {
-            // Join without any local tracks
             this.localTracks = [];
           }
         }
@@ -172,54 +146,6 @@ class VideoService {
       return this.room;
     } catch (error) {
       console.error('Error connecting to room:', error);
-      
-      // Provide more specific error messages
-      if (error.name === 'NotFoundError') {
-        throw new Error('Camera or microphone not found. Please check your device connections and browser permissions.');
-      } else if (error.name === 'NotAllowedError') {
-        throw new Error('Camera and microphone access denied. Please allow access in your browser settings.');
-      } else if (error.name === 'NotReadableError') {
-        throw new Error('Camera or microphone is being used by another application. Please close other applications and try again.');
-      } else if (error.name === 'OverconstrainedError') {
-        throw new Error('Camera or microphone constraints could not be satisfied. Please check your device settings.');
-      } else if (error.message && error.message.includes('duplicate identity')) {
-        if (retryOnDuplicate) {
-          console.log('Duplicate identity detected, attempting cleanup and token refresh...');
-          
-          // Force disconnect any existing connections
-          this.forceDisconnect();
-          
-          // Wait for cleanup to complete
-          await new Promise(resolve => setTimeout(resolve, 2000));
-          
-          try {
-            // Request a new token with fresh identity from backend
-            const response = await fetch('/api/homeowner/video-token', {
-              method: 'GET',
-              credentials: 'include',
-              headers: {
-                'Content-Type': 'application/json'
-              }
-            });
-            
-            if (response.ok) {
-              const { data } = await response.json();
-              console.log('Got fresh token, retrying connection...');
-              
-              // Retry with new token (without retry flag to prevent infinite loop)
-              return this.connectToRoom(data.token, data.roomName, false);
-            } else {
-              throw new Error('Failed to get fresh token');
-            }
-          } catch (tokenError) {
-            console.error('Failed to refresh token:', tokenError);
-            throw new Error('Connection failed due to duplicate identity. Please refresh the page and try again.');
-          }
-        }
-        throw new Error('You are already connected to this evaluation from another tab or window. Please close other instances and try again.');
-      } else {
-        throw new Error(`Failed to connect to video call: ${error.message}`);
-      }
     }
   }
 
