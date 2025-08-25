@@ -61,8 +61,12 @@ const VideoCallScreen = () => {
 
       // Room name stored for this session
 
+      // Get sessionId for user context
+      const sessionId = localStorage.getItem('sessionId');
+      const userContext = sessionId ? { type: 'homeowner', sessionId } : null;
+
       // Connect to video room
-      const room = await videoService.connectToRoom(token, storedRoomName);
+      const room = await videoService.connectToRoom(token, storedRoomName, true, userContext);
       
       // Attach local video
       if (localVideoRef.current) {

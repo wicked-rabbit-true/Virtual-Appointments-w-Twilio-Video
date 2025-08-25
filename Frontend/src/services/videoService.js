@@ -109,7 +109,7 @@ class VideoService {
   }
 
   // Connect to video room with better error handling
-  async connectToRoom(token, roomName, retryOnDuplicate = true) {
+  async connectToRoom(token, roomName, retryOnDuplicate = true, userContext = null) {
     try {
       // Check media permissions first
       const { hasCamera, hasMicrophone } = await this.checkMediaPermissions();
@@ -193,30 +193,65 @@ class VideoService {
           await new Promise(resolve => setTimeout(resolve, 2000));
           
           try {
-            // Request a new token with fresh identity from backend
-            const response = await fetch('/api/homeowner/video-token', {
-              method: 'GET',
-              credentials: 'include',
-              headers: {
-                'Content-Type': 'application/json'
-              }
-            });
-            
-            if (response.ok) {
-              const { data } = await response.json();
-              console.log('Got fresh token, retrying connection...');
+            // Check if we have user context to determine refresh strategy
+            if (userContext && userContext.type === 'homeowner' && userContext.sessionId) {
+              // For homeowners, we can refresh the token
+              const response = await fetch(`/api/homeowner/${userContext.sessionId}/video-token`, {
+                method: 'GET',
+                credentials: 'include',
+                headers: {
+                  'Content-Type': 'application/json'
+                }
+              });
               
-              // Retry with new token (without retry flag to prevent infinite loop)
-              return this.connectToRoom(data.token, data.roomName, false);
+              if (response.ok) {
+                const { data } = await response.json();
+                console.log('Got fresh homeowner token, retrying connection...');
+                
+                // Retry with new token (without retry flag to prevent infinite loop)
+                return this.connectToRoom(data.token, data.roomName, false, userContext);
+              } else {
+                throw new Error('Failed to get fresh homeowner token');
+              }
+            } else if (userContext && userContext.type === 'agent') {
+              // For agents, try to refresh token using the agent endpoint
+              const response = await fetch('/api/evaluation/video-token', {
+                method: 'GET',
+                credentials: 'include',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': `Bearer ${localStorage.getItem('token')}`
+                }
+              });
+              
+              if (response.ok) {
+                const { data } = await response.json();
+                console.log('Got fresh agent token, retrying connection...');
+                
+                // Retry with new token (without retry flag to prevent infinite loop)
+                return this.connectToRoom(data.token, data.roomName, false, userContext);
+              } else {
+                throw new Error('Failed to get fresh agent token');
+              }
             } else {
-              throw new Error('Failed to get fresh token');
+              // When we don't have context, we can't refresh tokens
+              console.log('Cannot refresh token - user context not available');
+              throw new Error('Token refresh not available. Please refresh the page and try again.');
             }
           } catch (tokenError) {
             console.error('Failed to refresh token:', tokenError);
+            if (tokenError.message.includes('<!doctype')) {
+              throw new Error('Connection failed due to duplicate identity. The page may be outdated - please refresh and try again.');
+            }
             throw new Error('Connection failed due to duplicate identity. Please refresh the page and try again.');
           }
         }
-        throw new Error('You are already connected to this evaluation from another tab or window. Please close other instances and try again.');
+        // Provide user-specific error messages
+        if (userContext && userContext.type === 'agent') {
+          throw new Error('You are already connected to this evaluation from another tab or device. Please close other agent sessions and try again.');
+        } else {
+          throw new Error('You are already connected to this evaluation from another tab or window. Please close other instances and try again.');
+        }
       } else {
         throw new Error(`Failed to connect to video call: ${error.message}`);
       }
