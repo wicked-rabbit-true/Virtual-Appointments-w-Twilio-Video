@@ -62,7 +62,33 @@ const VideoCallScreen = () => {
       // Room name stored for this session
 
       // Connect to video room
-      const room = await videoService.connectToRoom(token, storedRoomName);
+      const connectionResult = await videoService.connectToRoom(token, storedRoomName);
+      const room = connectionResult.room || connectionResult;
+      
+      // Show media status feedback
+      if (connectionResult.mediaStatus) {
+        const { hasAudio, hasVideo, message, isLegacy } = connectionResult.mediaStatus;
+        
+        if (isLegacy) {
+          enqueueSnackbar('Using legacy browser features - some functionality may be limited', { 
+            variant: 'warning' 
+          });
+        }
+        
+        if (!hasAudio && !hasVideo) {
+          enqueueSnackbar('No camera or microphone available - you can still receive video and audio', { 
+            variant: 'warning' 
+          });
+        } else if (!hasAudio) {
+          enqueueSnackbar('No microphone available - others cannot hear you', { 
+            variant: 'warning' 
+          });
+        } else if (!hasVideo) {
+          enqueueSnackbar('No camera available - others cannot see you', { 
+            variant: 'warning' 
+          });
+        }
+      }
       
       // Attach local video
       if (localVideoRef.current) {
@@ -108,8 +134,34 @@ const VideoCallScreen = () => {
       
     } catch (error) {
       console.error('Error initializing video call:', error);
-      enqueueSnackbar('Failed to connect to video call', { variant: 'error' });
-      navigate('/homeowner/waiting');
+      
+      // Show user-friendly error messages
+      if (error.message.includes('browser does not support')) {
+        enqueueSnackbar('Your browser does not support video calling. Please use Chrome, Firefox, or Safari.', { 
+          variant: 'error',
+          autoHideDuration: 8000
+        });
+      } else if (error.message.includes('secure connection')) {
+        enqueueSnackbar('Video calls require a secure connection (HTTPS). Please check your connection.', { 
+          variant: 'error',
+          autoHideDuration: 8000
+        });
+      } else if (error.message.includes('access was denied')) {
+        enqueueSnackbar('Camera/microphone access denied. Please allow access and refresh the page.', { 
+          variant: 'error',
+          autoHideDuration: 8000
+        });
+      } else {
+        enqueueSnackbar(`Failed to connect to video call: ${error.message}`, { 
+          variant: 'error',
+          autoHideDuration: 6000
+        });
+      }
+      
+      // Don't navigate away immediately to let user see the error message
+      setTimeout(() => {
+        navigate('/homeowner/waiting');
+      }, 3000);
     } finally {
       setLoading(false);
     }

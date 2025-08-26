@@ -18,6 +18,7 @@ import {
 
 import { homeownerAPI } from '../../config/api';
 import socketService from '../../services/socketService';
+import MediaPermissionCheck from './MediaPermissionCheck';
 
 const WaitingRoom = () => {
   const navigate = useNavigate();
@@ -28,6 +29,7 @@ const WaitingRoom = () => {
     status: 'waiting',
   });
   const [progress, setProgress] = useState(0);
+  const [mediaPermissions, setMediaPermissions] = useState(null);
   const initializedRef = useRef(false); // Ref to track initialization
 
   const fetchQueueStatus = useCallback(async (sessionId) => {
@@ -123,6 +125,25 @@ const WaitingRoom = () => {
     const baseWaitTime = 5; // 5 minutes base wait time
     const additionalTime = (queueStatus.position - 1) * 10; // 10 minutes per person ahead
     return Math.max(baseWaitTime, baseWaitTime + additionalTime);
+  };
+
+  const handlePermissionResult = (result) => {
+    setMediaPermissions(result);
+    
+    if (!result.canProceed && result.overall.error) {
+      // Show warning if there are critical issues
+      if (result.overall.error.includes('not supported')) {
+        enqueueSnackbar('Your browser may not support video calling features', { 
+          variant: 'warning',
+          autoHideDuration: 8000
+        });
+      } else if (result.overall.error.includes('secure context')) {
+        enqueueSnackbar('Video calls require a secure connection (HTTPS)', { 
+          variant: 'error',
+          autoHideDuration: 8000
+        });
+      }
+    }
   };
 
   if (loading) {
@@ -297,6 +318,9 @@ const WaitingRoom = () => {
             </Box>
           </Paper>
         </motion.div>
+
+        {/* Media Permission Check */}
+        <MediaPermissionCheck onPermissionResult={handlePermissionResult} />
       </Box>
     </Container>
   );

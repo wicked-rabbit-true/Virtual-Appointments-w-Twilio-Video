@@ -33,19 +33,69 @@ class VideoService {
   // eslint-disable-next-line class-methods-use-this
   async checkMediaPermissions() {
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      // Check for basic browser support first
+      if (typeof navigator === 'undefined') {
+        throw new Error('Navigator not available - browser compatibility issue');
+      }
+
+      // Check for secure context (HTTPS required for getUserMedia)
+      if (typeof window !== 'undefined' && !window.isSecureContext && window.location.protocol !== 'file:') {
+        throw new Error('Media devices require a secure context (HTTPS)');
+      }
+
+      // Check for mediaDevices API support
+      if (!navigator.mediaDevices) {
+        // Try fallback for older browsers
+        if (navigator.getUserMedia || navigator.webkitGetUserMedia || navigator.mozGetUserMedia) {
+          console.warn('Using legacy getUserMedia API');
+          return { 
+            hasCamera: true, 
+            hasMicrophone: true, 
+            devices: [], 
+            isLegacy: true,
+            message: 'Using legacy media API - some features may be limited'
+          };
+        }
         throw new Error('Media devices not supported in this browser');
       }
 
-      // Try to enumerate devices to check availability
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const hasCamera = devices.some(device => device.kind === 'videoinput');
-      const hasMicrophone = devices.some(device => device.kind === 'audioinput');
+      if (!navigator.mediaDevices.getUserMedia) {
+        throw new Error('getUserMedia not supported in this browser');
+      }
 
-      return { hasCamera, hasMicrophone, devices };
+      // Try to enumerate devices to check availability
+      let devices = [];
+      let hasCamera = false;
+      let hasMicrophone = false;
+
+      try {
+        devices = await navigator.mediaDevices.enumerateDevices();
+        hasCamera = devices.some(device => device.kind === 'videoinput');
+        hasMicrophone = devices.some(device => device.kind === 'audioinput');
+      } catch (enumerateError) {
+        console.warn('Could not enumerate devices, assuming devices are available:', enumerateError);
+        // Assume devices are available if we can't enumerate them
+        hasCamera = true;
+        hasMicrophone = true;
+      }
+
+      return { 
+        hasCamera, 
+        hasMicrophone, 
+        devices,
+        isLegacy: false,
+        message: 'Media devices available'
+      };
     } catch (error) {
       console.error('Error checking media permissions:', error);
-      return { hasCamera: false, hasMicrophone: false, devices: [] };
+      return { 
+        hasCamera: false, 
+        hasMicrophone: false, 
+        devices: [], 
+        error: error.message,
+        isLegacy: false,
+        message: error.message
+      };
     }
   }
 
@@ -92,38 +142,78 @@ class VideoService {
 
   async connectToRoom(token, roomName) {
     try {
-      const { hasCamera, hasMicrophone } = await this.checkMediaPermissions();
+      const mediaCheck = await this.checkMediaPermissions();
+      const { hasCamera, hasMicrophone, error: mediaError, isLegacy } = mediaCheck;
       
-      console.log('Media devices available:', { hasCamera, hasMicrophone });
+      console.log('Media devices check result:', mediaCheck);
+
+      // If there's a critical media error, provide fallback options
+      if (mediaError && !hasCamera && !hasMicrophone) {
+        console.warn('No media devices available, attempting audio-only connection...');
+      }
 
       const trackOptions = {};
       
+      // Try audio first as it's more critical for communication
       if (hasMicrophone) {
-        trackOptions.audio = true;
+        trackOptions.audio = {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        };
       } else {
         console.warn('No microphone detected, joining without audio');
         trackOptions.audio = false;
       }
 
+      // Video is secondary
       if (hasCamera) {
-        trackOptions.video = { width: 640, height: 480 };
+        trackOptions.video = { 
+          width: { ideal: 640, max: 1280 }, 
+          height: { ideal: 480, max: 720 },
+          frameRate: { ideal: 30, max: 60 }
+        };
       } else {
         console.warn('No camera detected, joining without video');
         trackOptions.video = false;
       }
 
+      // Create local tracks with progressive fallback
+      this.localTracks = [];
+      
       if (trackOptions.audio || trackOptions.video) {
         try {
           this.localTracks = await Video.createLocalTracks(trackOptions);
+          console.log('Successfully created local tracks:', this.localTracks.length);
         } catch (trackError) {
           console.error('Error creating local tracks:', trackError);
           
+          // Progressive fallback strategy
           if (trackOptions.audio && trackOptions.video) {
             console.log('Retrying with audio only...');
             try {
-              this.localTracks = await Video.createLocalTracks({ audio: true });
+              this.localTracks = await Video.createLocalTracks({ 
+                audio: trackOptions.audio 
+              });
             } catch (audioError) {
               console.error('Failed to create audio track:', audioError);
+              
+              // Last resort: try basic audio
+              try {
+                this.localTracks = await Video.createLocalTracks({ audio: true });
+                console.log('Created basic audio track as fallback');
+              } catch (basicError) {
+                console.error('Failed to create basic audio track:', basicError);
+                this.localTracks = [];
+              }
+            }
+          } else if (trackOptions.audio) {
+            // Try basic audio if specific audio config failed
+            try {
+              this.localTracks = await Video.createLocalTracks({ audio: true });
+              console.log('Created basic audio track as fallback');
+            } catch (basicError) {
+              console.error('Failed to create basic audio track:', basicError);
               this.localTracks = [];
             }
           } else {
@@ -132,21 +222,48 @@ class VideoService {
         }
       } else {
         console.log('No media devices available, joining without local tracks');
-        this.localTracks = [];
       }
 
-      // Connect to room
-      this.room = await Video.connect(token, {
+      // Connect to room with available tracks
+      const connectOptions = {
         name: roomName,
-        tracks: this.localTracks,
-        audio: !!trackOptions.audio,
-        video: !!trackOptions.video
-      });
+        tracks: this.localTracks
+      };
 
-      console.log('Connected to room:', this.room.name);
-      return this.room;
+      // Add audio/video preferences if we have tracks
+      if (this.localTracks.length > 0) {
+        connectOptions.audio = this.localTracks.some(track => track.kind === 'audio');
+        connectOptions.video = this.localTracks.some(track => track.kind === 'video');
+      }
+
+      this.room = await Video.connect(token, connectOptions);
+
+      console.log('Successfully connected to room:', this.room.name);
+      console.log('Local tracks in room:', this.localTracks.length);
+      
+      return {
+        room: this.room,
+        mediaStatus: {
+          hasAudio: this.localTracks.some(track => track.kind === 'audio'),
+          hasVideo: this.localTracks.some(track => track.kind === 'video'),
+          isLegacy,
+          message: mediaCheck.message
+        }
+      };
     } catch (error) {
       console.error('Error connecting to room:', error);
+      
+      // Provide more specific error information
+      if (error.message.includes('Media devices not supported')) {
+        throw new Error('Your browser does not support video calling. Please use a modern browser like Chrome, Firefox, or Safari.');
+      }
+      if (error.message.includes('secure context')) {
+        throw new Error('Video calls require a secure connection (HTTPS). Please ensure you are accessing the site securely.');
+      }
+      if (error.message.includes('NotAllowedError') || error.message.includes('Permission denied')) {
+        throw new Error('Camera and microphone access was denied. Please allow access and refresh the page.');
+      }
+      
       throw error;
     }
   }
