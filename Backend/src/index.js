@@ -4,6 +4,7 @@ const https = require('https');
 const socketIo = require('socket.io');
 const app = require('./app');
 const SocketService = require('./services/socketService');
+const fs = require('fs');
 
 const PORT = process.env.PORT || 5000;
 
