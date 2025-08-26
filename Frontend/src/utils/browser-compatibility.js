@@ -3,7 +3,7 @@
  */
 
 export const getBrowserInfo = () => {
-  const { userAgent } = navigator;
+  const userAgent = navigator.userAgent;
   
   // Detect browser type
   const isChrome = /Chrome/.test(userAgent) && /Google Inc/.test(navigator.vendor);
@@ -80,8 +80,8 @@ export const getCompatibilityReport = () => {
   const webrtc = checkWebRTCSupport();
   
   let status = 'excellent';
-  const issues = [];
-  const recommendations = [];
+  let issues = [];
+  let recommendations = [];
 
   // Browser compatibility checks
   if (browser.isIE) {
