@@ -88,23 +88,16 @@ const VideoCallScreen = () => {
       // Connect to video room
       const room = await videoService.connectToRoom(token, storedRoomName);
       
-      // Attach local video with retry logic
+      // Attach local video immediately after successful connection
       if (localVideoRef.current) {
         const attached = videoService.attachLocalVideo(localVideoRef.current);
         if (!attached) {
-          console.warn('Failed to attach local video, will retry after delay');
-          // Retry after a short delay
+          // Retry with a slight delay if first attempt fails
           setTimeout(() => {
             if (localVideoRef.current) {
-              const retryAttached = videoService.attachLocalVideo(localVideoRef.current);
-              if (retryAttached) {
-                console.log('Local video attached successfully on retry');
-              } else {
-                console.error('Failed to attach local video after retry');
-                enqueueSnackbar('Camera not displaying properly', { variant: 'warning' });
-              }
+              videoService.attachLocalVideo(localVideoRef.current);
             }
-          }, 1000);
+          }, 100);
         }
       }
 

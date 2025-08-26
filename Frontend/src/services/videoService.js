@@ -49,14 +49,11 @@ class VideoService {
     }
   }
 
-  // Disconnect and cleanup any existing connection
+  // Disconnect and cleanup any existing connection (following Twilio's approach)
   forceDisconnect() {
-    console.log('Force disconnecting and cleaning up...');
-    
     try {
       // Disconnect from room if connected
       if (this.room) {
-        console.log('Disconnecting from room:', this.room.name);
         this.room.disconnect();
         this.room = null;
       }
@@ -67,7 +64,7 @@ class VideoService {
           try {
             track.stop();
           } catch (error) {
-            console.warn('Error stopping track:', error);
+            // Silent fail
           }
         });
         this.localTracks = null;
@@ -85,10 +82,8 @@ class VideoService {
         // Additional cleanup for Chrome memory management
         video.load();
       });
-      
-      console.log('Force disconnect cleanup completed');
     } catch (error) {
-      console.error('Error during force disconnect:', error);
+      // Silent fail
     }
   }
 
@@ -132,45 +127,24 @@ class VideoService {
       if (trackOptions.audio || trackOptions.video) {
         try {
           this.localTracks = await Video.createLocalTracks(trackOptions);
-          console.log('Successfully created local tracks:', this.localTracks.map(t => t.kind));
         } catch (trackError) {
-          console.error('Error creating local tracks:', trackError);
-          
-          // Try fallback strategies
-          if (trackOptions.audio && trackOptions.video) {
-            console.log('Retrying with audio only...');
-            try {
-              this.localTracks = await Video.createLocalTracks({ audio: true });
-            } catch (audioError) {
-              console.error('Failed to create audio track:', audioError);
-              console.log('Retrying with video only...');
-              try {
-                this.localTracks = await Video.createLocalTracks({ 
-                  video: { 
-                    width: 640, 
-                    height: 480,
-                    frameRate: 24,
-                    facingMode: 'user',
-                    name: `camera-fallback-${Date.now()}`
-                  } 
-                });
-              } catch (videoError) {
-                console.error('Failed to create video track:', videoError);
-                this.localTracks = [];
-              }
-            }
-          } else if (trackOptions.audio) {
-            console.log('Retrying audio with different constraints...');
-            try {
+          // Try fallback with video only
+          try {
+            if (trackOptions.video) {
               this.localTracks = await Video.createLocalTracks({ 
-                audio: { echoCancellation: true, noiseSuppression: true } 
+                video: { 
+                  width: 640, 
+                  height: 480,
+                  frameRate: 24,
+                  facingMode: 'user',
+                  name: `camera-fallback-${Date.now()}`
+                } 
               });
-            } catch (audioError) {
-              console.error('Failed to create audio track with constraints:', audioError);
+            } else {
               this.localTracks = [];
             }
-          } else if (trackOptions.video) {
-            console.log('Retrying video with basic constraints...');
+          } catch (videoError) {
+            // Try basic video constraints
             try {
               this.localTracks = await Video.createLocalTracks({ 
                 video: {
@@ -181,12 +155,9 @@ class VideoService {
                   name: `camera-basic-${Date.now()}`
                 }
               });
-            } catch (videoError) {
-              console.error('Failed to create basic video track:', videoError);
+            } catch (basicError) {
               this.localTracks = [];
             }
-          } else {
-            this.localTracks = [];
           }
         }
       } else {
@@ -194,7 +165,7 @@ class VideoService {
         this.localTracks = [];
       }
 
-      // Connect to room
+      // Connect to room (following Twilio's approach)
       this.room = await Video.connect(token, {
         name: roomName,
         tracks: this.localTracks,
@@ -202,8 +173,11 @@ class VideoService {
         video: !!trackOptions.video
       });
 
-      console.log('Connected to room:', this.room.name);
-      console.log('Local tracks attached:', this.localTracks.length);
+      // Set video track priority to low initially (like Twilio does)
+      this.room.localParticipant.videoTracks.forEach(publication => {
+        publication.setPriority('low');
+      });
+
       return this.room;
     } catch (error) {
       console.error('Error connecting to room:', error);
@@ -228,10 +202,9 @@ class VideoService {
     this.remoteParticipants.clear();
   }
 
-  // Attach local video to DOM element
+  // Attach local video to DOM element (following Twilio's approach)
   attachLocalVideo(container) {
     if (!container) {
-      console.error('No container provided for local video');
       return false;
     }
 
@@ -245,10 +218,10 @@ class VideoService {
 
     if (this.localTracks && this.localTracks.length > 0) {
       const videoTrack = this.localTracks.find(track => track.kind === 'video');
-      if (videoTrack) {
+      
+      if (videoTrack && videoTrack.isStarted && !videoTrack.isStopped) {
         try {
           const videoElement = videoTrack.attach();
-          console.log('Attaching local video element:', videoElement);
           
           // Set video element properties following Twilio's approach
           videoElement.muted = true; // Prevent echo for local video
@@ -263,36 +236,27 @@ class VideoService {
           // Mirror local video (like Twilio does)
           const mediaStreamTrack = videoTrack.mediaStreamTrack;
           const isFrontFacing = mediaStreamTrack?.getSettings().facingMode !== 'environment';
+          
           if (isFrontFacing) {
             videoElement.style.transform = 'scaleX(-1)';
           }
           
           container.appendChild(videoElement);
-          console.log('Local video attached successfully');
           return true;
         } catch (error) {
-          console.error('Error attaching local video:', error);
           return false;
         }
-      } else {
-        console.warn('No video track found in local tracks');
-        return false;
       }
-    } else {
-      console.warn('No local tracks available for video attachment');
-      return false;
     }
+    return false;
   }
 
-  // Attach remote participant video to DOM element
+  // Attach remote participant video to DOM element (following Twilio's approach)
   // eslint-disable-next-line class-methods-use-this
   attachRemoteVideo(participant, container) {
     if (!container) {
-      console.error('No container provided for remote video');
       return false;
     }
-
-    console.log('Attaching remote video for participant:', participant.identity);
 
     // Clear any existing content and properly clean up
     Array.from(container.children).forEach(child => {
@@ -305,63 +269,57 @@ class VideoService {
     let videoAttached = false;
 
     participant.tracks.forEach(publication => {
-      if (publication.isSubscribed && publication.track) {
+      if (publication.isSubscribed && publication.track && publication.track.kind === 'video') {
         try {
           const element = publication.track.attach();
-          console.log('Attaching remote track:', publication.track.kind, element);
           
-          if (publication.track.kind === 'video') {
-            // Set video element properties following Twilio's approach
-            element.autoplay = true;
-            element.playsInline = true;
-            
-            // Apply Twilio-style styling
-            element.style.width = '100%';
-            element.style.height = '100%';
-            element.style.objectFit = 'cover';
-            
-            videoAttached = true;
-          }
+          // Set video element properties following Twilio's approach
+          element.autoplay = true;
+          element.playsInline = true;
+          
+          // Apply Twilio-style styling
+          element.style.width = '100%';
+          element.style.height = '100%';
+          element.style.objectFit = 'cover';
           
           container.appendChild(element);
+          videoAttached = true;
         } catch (error) {
-          console.error('Error attaching remote track:', error);
+          // Silent fail
         }
       }
     });
 
-    // Listen for new tracks
+    // Listen for new tracks (following Twilio's pattern)
     participant.on('trackSubscribed', track => {
-      try {
-        const element = track.attach();
-        console.log('New track subscribed:', track.kind, element);
-        
-        if (track.kind === 'video') {
+      if (track.kind === 'video') {
+        try {
+          const element = track.attach();
           element.autoplay = true;
           element.playsInline = true;
           element.style.width = '100%';
           element.style.height = '100%';
           element.style.objectFit = 'cover';
+          container.appendChild(element);
+        } catch (error) {
+          // Silent fail
         }
-        
-        container.appendChild(element);
-      } catch (error) {
-        console.error('Error attaching subscribed track:', error);
       }
     });
 
     participant.on('trackUnsubscribed', track => {
-      try {
-        const detachedElements = track.detach();
-        detachedElements.forEach(element => {
-          if (element.srcObject) {
-            element.srcObject = null;
-          }
-          element.remove();
-        });
-        console.log('Track unsubscribed and removed:', track.kind);
-      } catch (error) {
-        console.error('Error detaching track:', error);
+      if (track.kind === 'video') {
+        try {
+          const detachedElements = track.detach();
+          detachedElements.forEach(element => {
+            if (element.srcObject) {
+              element.srcObject = null;
+            }
+            element.remove();
+          });
+        } catch (error) {
+          // Silent fail
+        }
       }
     });
 
@@ -589,15 +547,20 @@ class VideoService {
 
   // Method to force refresh video attachment
   refreshLocalVideo(container) {
-    console.log('Refreshing local video attachment...');
-    this.debugLocalTracks();
-    
     if (container) {
       // Clear and re-attach
       container.innerHTML = '';
       return this.attachLocalVideo(container);
     }
     return false;
+  }
+
+  // Get local video track (following Twilio's approach)
+  getLocalVideoTrack() {
+    if (this.localTracks) {
+      return this.localTracks.find(track => track.kind === 'video' && !track.name.includes('screen'));
+    }
+    return null;
   }
 }
 
