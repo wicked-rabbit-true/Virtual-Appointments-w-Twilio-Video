@@ -30,10 +30,10 @@ export default defineConfig({
     ],
   },
   server: {
-    port: 3031,
+    port: 80,
   },
   preview: {
-    port: 3031,
+    port: 80,
   },
   build: {
     // Removed external twilio-video config since we're using npm package
