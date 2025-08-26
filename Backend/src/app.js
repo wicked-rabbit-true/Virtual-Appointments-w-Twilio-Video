@@ -15,11 +15,16 @@ const app = express();
 // Connect to MongoDB
 connectDB();
 
-// Middleware
-app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://174.138.75.127:3031',
-  credentials: true
-}));
+// CORS configuration
+const corsOptions = {
+  origin: 'http://174.138.75.127:3031', // Allow this origin
+  methods: ['GET', 'POST', 'PUT', 'DELETE'], // Allowed methods
+  allowedHeaders: ['Content-Type', 'Authorization'], // Allowed headers
+  optionsSuccessStatus: 200 // For legacy browser support
+};
+
+// Use CORS middleware
+app.use(cors(corsOptions));
 
 app.use(morgan('combined'));
 app.use(express.json({ limit: '10mb' }));
