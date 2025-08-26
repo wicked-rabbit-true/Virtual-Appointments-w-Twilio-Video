@@ -8,9 +8,11 @@ import MicOffIcon from '@mui/icons-material/MicOff';
 import CallEndIcon from '@mui/icons-material/CallEnd';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import VideocamOffIcon from '@mui/icons-material/VideocamOff';
+import WarningIcon from '@mui/icons-material/Warning';
 import {
   Box,
   Chip,
+  Alert,
   Paper,
   Container,
   Typography,
@@ -33,6 +35,8 @@ const VideoCallScreen = () => {
   const [videoDisabled, setVideoDisabled] = useState(false);
   const [participantCount, setParticipantCount] = useState(1);
   const [callDuration, setCallDuration] = useState(0);
+  const [mediaStatus, setMediaStatus] = useState({ hasCamera: false, hasMicrophone: false });
+  const [permissionError, setPermissionError] = useState(null);
   // Room name is retrieved from localStorage when needed
 
   const handleEvaluationCompleted = useCallback((data) => {
@@ -59,7 +63,24 @@ const VideoCallScreen = () => {
         return;
       }
 
-      // Room name stored for this session
+      // Initialize media devices first
+      const mediaInit = await videoService.initializeMediaDevices();
+      console.log('Media initialization result:', mediaInit);
+      
+      setMediaStatus({
+        hasCamera: mediaInit.devices.hasCamera,
+        hasMicrophone: mediaInit.devices.hasMicrophone
+      });
+
+      if (!mediaInit.success) {
+        setPermissionError(mediaInit.message);
+        enqueueSnackbar(mediaInit.message, { variant: 'warning' });
+      } else if (mediaInit.permissions.hasVideo || mediaInit.permissions.hasAudio) {
+        enqueueSnackbar(
+          `Media access granted - Camera: ${mediaInit.permissions.hasVideo ? 'Yes' : 'No'}, Microphone: ${mediaInit.permissions.hasAudio ? 'Yes' : 'No'}`, 
+          { variant: 'info' }
+        );
+      }
 
       // Connect to video room
       const room = await videoService.connectToRoom(token, storedRoomName);
@@ -211,7 +232,7 @@ const VideoCallScreen = () => {
               Evaluation in Progress
             </Typography>
             
-            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
               <Chip
                 label={`${participantCount} participant${participantCount > 1 ? 's' : ''}`}
                 color="primary"
@@ -227,9 +248,43 @@ const VideoCallScreen = () => {
                 color={connected ? 'success' : 'warning'}
                 size="small"
               />
+              <Chip
+                label={`Camera: ${mediaStatus.hasCamera ? 'On' : 'Off'}`}
+                color={mediaStatus.hasCamera ? 'success' : 'error'}
+                size="small"
+                variant="outlined"
+              />
+              <Chip
+                label={`Mic: ${mediaStatus.hasMicrophone ? 'On' : 'Off'}`}
+                color={mediaStatus.hasMicrophone ? 'success' : 'error'}
+                size="small"
+                variant="outlined"
+              />
             </Box>
           </Box>
         </motion.div>
+
+        {/* Permission Error Alert */}
+        {permissionError && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+          >
+            <Alert 
+              severity="warning" 
+              icon={<WarningIcon />}
+              sx={{ mb: 2, mx: 2 }}
+            >
+              <Typography variant="body2">
+                <strong>Media Access Issue:</strong> {permissionError}
+              </Typography>
+              <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+                You can still participate in the call, but the agent may not be able to see or hear you clearly.
+              </Typography>
+            </Alert>
+          </motion.div>
+        )}
 
         {/* Video Container */}
         <motion.div

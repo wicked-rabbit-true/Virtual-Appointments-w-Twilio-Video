@@ -11,9 +11,11 @@ import NoteAddIcon from '@mui/icons-material/NoteAdd';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import VideocamOffIcon from '@mui/icons-material/VideocamOff';
+import WarningIcon from '@mui/icons-material/Warning';
 import {
   Box,
   Chip,
+  Alert,
   Paper,
   Button,
   Dialog,
@@ -51,6 +53,8 @@ const VideoEvaluationScreen = () => {
   const [evaluationData, setEvaluationData] = useState(null);
   const [endCallDialog, setEndCallDialog] = useState(false);
   const [endingCall, setEndingCall] = useState(false);
+  const [mediaStatus, setMediaStatus] = useState({ hasCamera: false, hasMicrophone: false });
+  const [permissionError, setPermissionError] = useState(null);
 
   const { register, handleSubmit, watch, formState: { errors } } = useForm({
     defaultValues: {
@@ -74,6 +78,25 @@ const VideoEvaluationScreen = () => {
       }
 
       setEvaluationData(storedEvaluationData);
+
+      // Initialize media devices first
+      const mediaInit = await videoService.initializeMediaDevices();
+      console.log('Media initialization result:', mediaInit);
+      
+      setMediaStatus({
+        hasCamera: mediaInit.devices.hasCamera,
+        hasMicrophone: mediaInit.devices.hasMicrophone
+      });
+
+      if (!mediaInit.success) {
+        setPermissionError(mediaInit.message);
+        enqueueSnackbar(mediaInit.message, { variant: 'warning' });
+      } else if (mediaInit.permissions.hasVideo || mediaInit.permissions.hasAudio) {
+        enqueueSnackbar(
+          `Media access granted - Camera: ${mediaInit.permissions.hasVideo ? 'Yes' : 'No'}, Microphone: ${mediaInit.permissions.hasAudio ? 'Yes' : 'No'}`, 
+          { variant: 'info' }
+        );
+      }
 
       // Connect to video room
       const room = await videoService.connectToRoom(storedEvaluationData.agentToken, storedEvaluationData.roomName);
@@ -229,7 +252,7 @@ const VideoEvaluationScreen = () => {
             Live Evaluation - {evaluationData?.homeowner?.name}
           </Typography>
           
-          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
             <Chip
               label={`${participantCount} participant${participantCount > 1 ? 's' : ''}`}
               color="primary"
@@ -245,12 +268,46 @@ const VideoEvaluationScreen = () => {
               color={connected ? 'success' : 'warning'}
               size="small"
             />
+            <Chip
+              label={`Camera: ${mediaStatus.hasCamera ? 'On' : 'Off'}`}
+              color={mediaStatus.hasCamera ? 'success' : 'error'}
+              size="small"
+              variant="outlined"
+            />
+            <Chip
+              label={`Mic: ${mediaStatus.hasMicrophone ? 'On' : 'Off'}`}
+              color={mediaStatus.hasMicrophone ? 'success' : 'error'}
+              size="small"
+              variant="outlined"
+            />
           </Box>
         </Toolbar>
       </AppBar>
 
       <Container maxWidth="lg">
         <Box sx={{ py: 2 }}>
+          {/* Permission Error Alert */}
+          {permissionError && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4 }}
+            >
+              <Alert 
+                severity="warning" 
+                icon={<WarningIcon />}
+                sx={{ mb: 2 }}
+              >
+                <Typography variant="body2">
+                  <strong>Media Access Issue:</strong> {permissionError}
+                </Typography>
+                <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+                  You can still conduct the evaluation, but audio/video quality may be affected.
+                </Typography>
+              </Alert>
+            </motion.div>
+          )}
+
           {/* Homeowner Info */}
           <motion.div
             initial={{ opacity: 0, y: -20 }}

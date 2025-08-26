@@ -92,6 +92,15 @@ class VideoService {
 
   async connectToRoom(token, roomName) {
     try {
+      // First request permissions explicitly
+      const permissionResult = await this.requestMediaPermissions();
+      
+      if (!permissionResult.success) {
+        console.warn('Media permissions denied:', permissionResult.message);
+        // Continue without media - still allow text-based participation
+      }
+
+      // Now check what devices are actually available after permission request
       const { hasCamera, hasMicrophone } = await this.checkMediaPermissions();
       
       console.log('Media devices available:', { hasCamera, hasMicrophone });
@@ -106,7 +115,11 @@ class VideoService {
       }
 
       if (hasCamera) {
-        trackOptions.video = { width: 640, height: 480 };
+        trackOptions.video = { 
+          width: { min: 320, ideal: 640, max: 1280 },
+          height: { min: 240, ideal: 480, max: 720 },
+          facingMode: 'user'
+        };
       } else {
         console.warn('No camera detected, joining without video');
         trackOptions.video = false;
@@ -115,15 +128,49 @@ class VideoService {
       if (trackOptions.audio || trackOptions.video) {
         try {
           this.localTracks = await Video.createLocalTracks(trackOptions);
+          console.log('Successfully created local tracks:', this.localTracks.map(t => t.kind));
         } catch (trackError) {
           console.error('Error creating local tracks:', trackError);
           
+          // Try fallback strategies
           if (trackOptions.audio && trackOptions.video) {
             console.log('Retrying with audio only...');
             try {
               this.localTracks = await Video.createLocalTracks({ audio: true });
             } catch (audioError) {
               console.error('Failed to create audio track:', audioError);
+              console.log('Retrying with video only...');
+              try {
+                this.localTracks = await Video.createLocalTracks({ 
+                  video: { 
+                    width: 640, 
+                    height: 480,
+                    facingMode: 'user'
+                  } 
+                });
+              } catch (videoError) {
+                console.error('Failed to create video track:', videoError);
+                this.localTracks = [];
+              }
+            }
+          } else if (trackOptions.audio) {
+            console.log('Retrying audio with different constraints...');
+            try {
+              this.localTracks = await Video.createLocalTracks({ 
+                audio: { echoCancellation: true, noiseSuppression: true } 
+              });
+            } catch (audioError) {
+              console.error('Failed to create audio track with constraints:', audioError);
+              this.localTracks = [];
+            }
+          } else if (trackOptions.video) {
+            console.log('Retrying video with basic constraints...');
+            try {
+              this.localTracks = await Video.createLocalTracks({ 
+                video: true 
+              });
+            } catch (videoError) {
+              console.error('Failed to create basic video track:', videoError);
               this.localTracks = [];
             }
           } else {
@@ -144,6 +191,7 @@ class VideoService {
       });
 
       console.log('Connected to room:', this.room.name);
+      console.log('Local tracks attached:', this.localTracks.length);
       return this.room;
     } catch (error) {
       console.error('Error connecting to room:', error);
@@ -245,40 +293,89 @@ class VideoService {
   // eslint-disable-next-line class-methods-use-this
   async requestMediaPermissions() {
     try {
-      // Request both audio and video permissions
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: { width: 640, height: 480 }
-      });
-      
-      // Stop the stream immediately as we just wanted to request permissions
-      stream.getTracks().forEach(track => track.stop());
-      
-      return { success: true, message: 'Media permissions granted' };
+      // First try to request both audio and video permissions
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: { width: 640, height: 480, facingMode: 'user' }
+        });
+        
+        // Stop the stream immediately as we just wanted to request permissions
+        stream.getTracks().forEach(track => track.stop());
+        
+        return { success: true, message: 'Media permissions granted', hasAudio: true, hasVideo: true };
+      } catch (bothError) {
+        console.log('Failed to get both audio and video, trying individually...', bothError);
+        
+        // Try video only
+        let hasVideo = false;
+        try {
+          const videoStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 640, height: 480, facingMode: 'user' }
+          });
+          videoStream.getTracks().forEach(track => track.stop());
+          hasVideo = true;
+        } catch (videoError) {
+          console.log('Video permission failed:', videoError);
+        }
+        
+        // Try audio only
+        let hasAudio = false;
+        try {
+          const audioStream = await navigator.mediaDevices.getUserMedia({
+            audio: true
+          });
+          audioStream.getTracks().forEach(track => track.stop());
+          hasAudio = true;
+        } catch (audioError) {
+          console.log('Audio permission failed:', audioError);
+        }
+        
+        if (hasVideo || hasAudio) {
+          return { 
+            success: true, 
+            message: `Partial media permissions granted (Video: ${hasVideo}, Audio: ${hasAudio})`,
+            hasAudio,
+            hasVideo
+          };
+        }
+        
+        // If we get here, neither audio nor video worked
+        throw bothError;
+      }
     } catch (error) {
       console.error('Error requesting media permissions:', error);
       
       if (error.name === 'NotFoundError') {
         return { 
           success: false, 
-          message: 'Camera or microphone not found. Please check your device connections.' 
+          message: 'Camera or microphone not found. Please check your device connections.',
+          hasAudio: false,
+          hasVideo: false
         };
       }
       if (error.name === 'NotAllowedError') {
         return { 
           success: false, 
-          message: 'Camera and microphone access denied. Please allow access in your browser settings and refresh the page.' 
+          message: 'Camera and microphone access denied. Please allow access in your browser settings and refresh the page.',
+          hasAudio: false,
+          hasVideo: false
         };
       }
       if (error.name === 'NotReadableError') {
         return { 
           success: false, 
-          message: 'Camera or microphone is being used by another application. Please close other applications and try again.' 
+          message: 'Camera or microphone is being used by another application. Please close other applications and try again.',
+          hasAudio: false,
+          hasVideo: false
         };
       }
       return { 
         success: false, 
-        message: `Media access error: ${error.message}` 
+        message: `Media access error: ${error.message}`,
+        hasAudio: false,
+        hasVideo: false
       };
     }
   }
@@ -318,6 +415,36 @@ class VideoService {
       participants: this.room.participants.size + 1, // +1 for local participant
       roomName: this.room.name
     };
+  }
+
+  // Initialize media devices with proper permission handling
+  async initializeMediaDevices() {
+    try {
+      console.log('Initializing media devices...');
+      
+      // Request permissions first
+      const permissionResult = await this.requestMediaPermissions();
+      console.log('Permission result:', permissionResult);
+      
+      // Check actual device availability after permissions
+      const deviceCheck = await this.checkMediaPermissions();
+      console.log('Device check after permissions:', deviceCheck);
+      
+      return {
+        success: permissionResult.success || (permissionResult.hasAudio || permissionResult.hasVideo),
+        permissions: permissionResult,
+        devices: deviceCheck,
+        message: permissionResult.message
+      };
+    } catch (error) {
+      console.error('Error initializing media devices:', error);
+      return {
+        success: false,
+        permissions: { success: false, hasAudio: false, hasVideo: false },
+        devices: { hasCamera: false, hasMicrophone: false },
+        message: `Failed to initialize media devices: ${error.message}`
+      };
+    }
   }
 }
 
