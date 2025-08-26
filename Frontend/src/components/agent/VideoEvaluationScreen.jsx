@@ -11,6 +11,7 @@ import NoteAddIcon from '@mui/icons-material/NoteAdd';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import VideocamOffIcon from '@mui/icons-material/VideocamOff';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import WarningIcon from '@mui/icons-material/Warning';
 import {
   Box,
@@ -101,9 +102,24 @@ const VideoEvaluationScreen = () => {
       // Connect to video room
       const room = await videoService.connectToRoom(storedEvaluationData.agentToken, storedEvaluationData.roomName);
       
-      // Attach local video
+      // Attach local video with retry logic
       if (localVideoRef.current) {
-        videoService.attachLocalVideo(localVideoRef.current);
+        const attached = videoService.attachLocalVideo(localVideoRef.current);
+        if (!attached) {
+          console.warn('Failed to attach local video, will retry after delay');
+          // Retry after a short delay
+          setTimeout(() => {
+            if (localVideoRef.current) {
+              const retryAttached = videoService.attachLocalVideo(localVideoRef.current);
+              if (retryAttached) {
+                console.log('Local video attached successfully on retry');
+              } else {
+                console.error('Failed to attach local video after retry');
+                enqueueSnackbar('Camera not displaying properly', { variant: 'warning' });
+              }
+            }
+          }, 1000);
+        }
       }
 
       // Handle remote participants
@@ -185,6 +201,18 @@ const VideoEvaluationScreen = () => {
 
   const handleEndCall = () => {
     setEndCallDialog(true);
+  };
+
+  const refreshVideo = () => {
+    console.log('Refreshing video manually...');
+    if (localVideoRef.current) {
+      const success = videoService.refreshLocalVideo(localVideoRef.current);
+      if (success) {
+        enqueueSnackbar('Video refreshed successfully', { variant: 'success' });
+      } else {
+        enqueueSnackbar('Failed to refresh video', { variant: 'error' });
+      }
+    }
   };
 
   const onSubmitEndCall = async (data) => {
@@ -304,6 +332,17 @@ const VideoEvaluationScreen = () => {
                 <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
                   You can still conduct the evaluation, but audio/video quality may be affected.
                 </Typography>
+                <Box sx={{ mt: 1 }}>
+                  <Button 
+                    size="small" 
+                    startIcon={<RefreshIcon />}
+                    onClick={refreshVideo}
+                    variant="outlined"
+                    color="warning"
+                  >
+                    Refresh Video
+                  </Button>
+                </Box>
               </Alert>
             </motion.div>
           )}
@@ -453,7 +492,7 @@ const VideoEvaluationScreen = () => {
                 >
                   You (Agent)
                 </Box>
-                {videoDisabled && (
+                {(videoDisabled || !mediaStatus.hasCamera) && (
                   <Box
                     sx={{
                       position: 'absolute',
@@ -463,12 +502,17 @@ const VideoEvaluationScreen = () => {
                       bottom: 0,
                       backgroundColor: '#333',
                       display: 'flex',
+                      flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
                       color: 'white',
+                      gap: 1,
                     }}
                   >
                     <VideocamOffIcon sx={{ fontSize: 48 }} />
+                    <Typography variant="body2">
+                      {videoDisabled ? 'Camera Disabled' : 'No Camera Available'}
+                    </Typography>
                   </Box>
                 )}
               </Paper>

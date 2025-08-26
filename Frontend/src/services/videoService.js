@@ -218,33 +218,104 @@ class VideoService {
 
   // Attach local video to DOM element
   attachLocalVideo(container) {
-    if (this.localTracks) {
+    if (!container) {
+      console.error('No container provided for local video');
+      return false;
+    }
+
+    // Clear any existing content
+    container.innerHTML = '';
+
+    if (this.localTracks && this.localTracks.length > 0) {
       const videoTrack = this.localTracks.find(track => track.kind === 'video');
-      if (videoTrack && container) {
-        container.appendChild(videoTrack.attach());
+      if (videoTrack) {
+        try {
+          const videoElement = videoTrack.attach();
+          console.log('Attaching local video element:', videoElement);
+          
+          // Set video element properties
+          videoElement.autoplay = true;
+          videoElement.muted = true; // Prevent echo for local video
+          videoElement.playsInline = true;
+          
+          container.appendChild(videoElement);
+          console.log('Local video attached successfully');
+          return true;
+        } catch (error) {
+          console.error('Error attaching local video:', error);
+          return false;
+        }
+      } else {
+        console.warn('No video track found in local tracks');
+        return false;
       }
+    } else {
+      console.warn('No local tracks available for video attachment');
+      return false;
     }
   }
 
   // Attach remote participant video to DOM element
   // eslint-disable-next-line class-methods-use-this
   attachRemoteVideo(participant, container) {
-    if (container) {
-      participant.tracks.forEach(publication => {
-        if (publication.isSubscribed) {
-          container.appendChild(publication.track.attach());
-        }
-      });
-
-      // Listen for new tracks
-      participant.on('trackSubscribed', track => {
-        container.appendChild(track.attach());
-      });
-
-      participant.on('trackUnsubscribed', track => {
-        track.detach().forEach(element => element.remove());
-      });
+    if (!container) {
+      console.error('No container provided for remote video');
+      return false;
     }
+
+    console.log('Attaching remote video for participant:', participant.identity);
+
+    // Clear any existing content
+    container.innerHTML = '';
+
+    let videoAttached = false;
+
+    participant.tracks.forEach(publication => {
+      if (publication.isSubscribed && publication.track) {
+        try {
+          const element = publication.track.attach();
+          console.log('Attaching remote track:', publication.track.kind, element);
+          
+          if (publication.track.kind === 'video') {
+            element.autoplay = true;
+            element.playsInline = true;
+            videoAttached = true;
+          }
+          
+          container.appendChild(element);
+        } catch (error) {
+          console.error('Error attaching remote track:', error);
+        }
+      }
+    });
+
+    // Listen for new tracks
+    participant.on('trackSubscribed', track => {
+      try {
+        const element = track.attach();
+        console.log('New track subscribed:', track.kind, element);
+        
+        if (track.kind === 'video') {
+          element.autoplay = true;
+          element.playsInline = true;
+        }
+        
+        container.appendChild(element);
+      } catch (error) {
+        console.error('Error attaching subscribed track:', error);
+      }
+    });
+
+    participant.on('trackUnsubscribed', track => {
+      try {
+        track.detach().forEach(element => element.remove());
+        console.log('Track unsubscribed and removed:', track.kind);
+      } catch (error) {
+        console.error('Error detaching track:', error);
+      }
+    });
+
+    return videoAttached;
   }
 
   // Mute/unmute audio
@@ -445,6 +516,38 @@ class VideoService {
         message: `Failed to initialize media devices: ${error.message}`
       };
     }
+  }
+
+  // Debug method to check local tracks status
+  debugLocalTracks() {
+    console.log('=== LOCAL TRACKS DEBUG ===');
+    console.log('Local tracks array:', this.localTracks);
+    if (this.localTracks) {
+      console.log('Local tracks count:', this.localTracks.length);
+      this.localTracks.forEach((track, index) => {
+        console.log(`Track ${index}:`, {
+          kind: track.kind,
+          enabled: track.isEnabled,
+          muted: track.isMuted,
+          mediaStreamTrack: track.mediaStreamTrack,
+          readyState: track.mediaStreamTrack?.readyState
+        });
+      });
+    }
+    console.log('=== END DEBUG ===');
+  }
+
+  // Method to force refresh video attachment
+  refreshLocalVideo(container) {
+    console.log('Refreshing local video attachment...');
+    this.debugLocalTracks();
+    
+    if (container) {
+      // Clear and re-attach
+      container.innerHTML = '';
+      return this.attachLocalVideo(container);
+    }
+    return false;
   }
 }
 
