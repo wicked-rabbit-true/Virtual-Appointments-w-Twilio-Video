@@ -202,92 +202,12 @@ class VideoService {
     this.remoteParticipants.clear();
   }
 
-  // Attach local video to DOM element
-  attachLocalVideo(container) {
-    if (!container) {
+  // Attach participant video using Twilio's publications pattern
+  attachParticipantVideo(participant, container, isLocalParticipant = false) {
+    if (!container || !participant) {
       return false;
     }
 
-    // Clear any existing content and properly clean up
-    Array.from(container.children).forEach(child => {
-      if (child.tagName === 'VIDEO') {
-        child.srcObject = null;
-      }
-      child.remove();
-    });
-
-    if (this.localTracks && this.localTracks.length > 0) {
-      const videoTrack = this.localTracks.find(track => track.kind === 'video');
-      
-      if (videoTrack) {
-        // Try track.attach() first (most reliable for local tracks)
-        try {
-          const videoElement = videoTrack.attach();
-          
-          // Set video element properties
-          videoElement.muted = true; // Prevent echo for local video
-          videoElement.autoplay = true;
-          videoElement.playsInline = true;
-          
-          // Apply styling
-          videoElement.style.width = '100%';
-          videoElement.style.height = '100%';
-          videoElement.style.objectFit = 'cover';
-          
-          // Mirror local video for front-facing cameras
-          const mediaStreamTrack = videoTrack.mediaStreamTrack;
-          const isFrontFacing = mediaStreamTrack?.getSettings().facingMode !== 'environment';
-          if (isFrontFacing) {
-            videoElement.style.transform = 'scaleX(-1)';
-          }
-          
-          container.appendChild(videoElement);
-          return true;
-        } catch (error) {
-          // Fallback to direct video element creation
-          try {
-            const videoElement = document.createElement('video');
-            
-            videoElement.muted = true;
-            videoElement.autoplay = true;
-            videoElement.playsInline = true;
-            videoElement.style.width = '100%';
-            videoElement.style.height = '100%';
-            videoElement.style.objectFit = 'cover';
-            
-            if (videoTrack.mediaStreamTrack) {
-              const mediaStream = new MediaStream([videoTrack.mediaStreamTrack]);
-              videoElement.srcObject = mediaStream;
-              
-              const mediaStreamTrack = videoTrack.mediaStreamTrack;
-              const isFrontFacing = mediaStreamTrack?.getSettings().facingMode !== 'environment';
-              if (isFrontFacing) {
-                videoElement.style.transform = 'scaleX(-1)';
-              }
-              
-              container.appendChild(videoElement);
-              return true;
-            }
-          } catch (fallbackError) {
-            return false;
-          }
-        }
-      }
-    }
-    return false;
-  }
-
-  // Attach remote participant video to DOM element
-  // eslint-disable-next-line class-methods-use-this
-  attachRemoteVideo(participant, container) {
-    if (!container) {
-      return false;
-    }
-
-    // Clear existing content but keep track of participant ID to avoid conflicts
-    const participantId = participant.sid || participant.identity;
-    container.setAttribute('data-participant', participantId);
-    
     // Clear any existing content
     Array.from(container.children).forEach(child => {
       if (child.tagName === 'VIDEO') {
@@ -298,103 +218,119 @@ class VideoService {
 
     let videoAttached = false;
 
-    // Attach existing video tracks
-    participant.tracks.forEach(publication => {
-      if (publication.isSubscribed && publication.track && publication.track.kind === 'video') {
-        videoAttached = this.attachVideoTrack(publication.track, container) || videoAttached;
-      }
-    });
-
-    // Listen for new tracks (avoid duplicate listeners)
-    participant.removeAllListeners('trackSubscribed');
-    participant.on('trackSubscribed', track => {
-      if (track.kind === 'video') {
-        // Only attach if this container is for this specific participant
-        const currentParticipant = container.getAttribute('data-participant');
-        if (currentParticipant === participantId) {
-          this.attachVideoTrack(track, container);
+    // Use Twilio's publications pattern: participant.tracks.values()
+    const publications = Array.from(participant.tracks.values());
+    
+    publications.forEach(publication => {
+      // For local participant, check if track exists directly
+      // For remote participant, check if subscribed
+      const track = isLocalParticipant ? publication.track : (publication.isSubscribed ? publication.track : null);
+      
+      if (track && track.kind === 'video' && !track.name.includes('screen')) {
+        try {
+          const videoElement = track.attach();
+          
+          // Set video element properties
+          videoElement.autoplay = true;
+          videoElement.playsInline = true;
+          videoElement.style.width = '100%';
+          videoElement.style.height = '100%';
+          videoElement.style.objectFit = 'cover';
+          
+          // Mute local video to prevent echo
+          if (isLocalParticipant) {
+            videoElement.muted = true;
+            
+            // Mirror local video for front-facing cameras
+            const mediaStreamTrack = track.mediaStreamTrack;
+            const isFrontFacing = mediaStreamTrack?.getSettings().facingMode !== 'environment';
+            if (isFrontFacing) {
+              videoElement.style.transform = 'scaleX(-1)';
+            }
+          }
+          
+          container.appendChild(videoElement);
+          videoAttached = true;
+        } catch (error) {
+          // Silent fail - track.attach() might not work in all scenarios
         }
       }
     });
 
-    // Listen for track unsubscribed
-    participant.removeAllListeners('trackUnsubscribed');
-    participant.on('trackUnsubscribed', track => {
-      if (track.kind === 'video') {
-        const currentParticipant = container.getAttribute('data-participant');
-        if (currentParticipant === participantId) {
-          this.detachVideoTrack(track, container);
+    // For remote participants, listen for new track subscriptions (following Twilio pattern)
+    if (!isLocalParticipant) {
+      // Remove existing listeners to avoid duplicates
+      participant.removeAllListeners('trackSubscribed');
+      participant.on('trackSubscribed', track => {
+        if (track.kind === 'video' && !track.name.includes('screen')) {
+          try {
+            const videoElement = track.attach();
+            videoElement.autoplay = true;
+            videoElement.playsInline = true;
+            videoElement.style.width = '100%';
+            videoElement.style.height = '100%';
+            videoElement.style.objectFit = 'cover';
+            container.appendChild(videoElement);
+          } catch (error) {
+            // Silent fail
+          }
         }
-      }
-    });
+      });
+
+      participant.removeAllListeners('trackUnsubscribed');
+      participant.on('trackUnsubscribed', track => {
+        if (track.kind === 'video') {
+          try {
+            track.detach().forEach(element => {
+              if (element.parentNode === container) {
+                element.srcObject = null;
+                element.remove();
+              }
+            });
+          } catch (error) {
+            // Silent fail
+          }
+        }
+      });
+    }
 
     return videoAttached;
   }
 
-  // Helper method to attach a video track to a container
-  // eslint-disable-next-line class-methods-use-this
-  attachVideoTrack(track, container) {
-    try {
-      // Use track.attach() for most reliable attachment
-      const videoElement = track.attach();
-      
-      // Set video element properties
-      videoElement.autoplay = true;
-      videoElement.playsInline = true;
-      
-      // Apply styling
-      videoElement.style.width = '100%';
-      videoElement.style.height = '100%';
-      videoElement.style.objectFit = 'cover';
-      
-      container.appendChild(videoElement);
-      return true;
-    } catch (error) {
-      // Fallback to direct video element creation
-      try {
-        const videoElement = document.createElement('video');
-        
-        videoElement.autoplay = true;
-        videoElement.playsInline = true;
-        videoElement.style.width = '100%';
-        videoElement.style.height = '100%';
-        videoElement.style.objectFit = 'cover';
-        
-        if (track.mediaStreamTrack) {
-          const mediaStream = new MediaStream([track.mediaStreamTrack]);
-          videoElement.srcObject = mediaStream;
-          container.appendChild(videoElement);
-          return true;
-        }
-      } catch (fallbackError) {
-        return false;
-      }
+  // Legacy method for local video (now uses unified approach)
+  attachLocalVideo(container) {
+    if (this.room && this.room.localParticipant) {
+      return this.attachParticipantVideo(this.room.localParticipant, container, true);
     }
     return false;
   }
 
-  // Helper method to detach a video track from a container
-  // eslint-disable-next-line class-methods-use-this
-  detachVideoTrack(track, container) {
-    try {
-      const detachedElements = track.detach();
-      detachedElements.forEach(element => {
-        if (element.parentNode === container) {
-          if (element.srcObject) {
-            element.srcObject = null;
-          }
-          element.remove();
-        }
-      });
-    } catch (error) {
-      // Fallback: remove all video elements from container
-      Array.from(container.children).forEach(child => {
-        if (child.tagName === 'VIDEO') {
-          child.srcObject = null;
-          child.remove();
-        }
-      });
+  // Legacy method for remote video (now uses unified approach)
+  attachRemoteVideo(participant, container) {
+    return this.attachParticipantVideo(participant, container, false);
+  }
+
+  // Get all participants (following Twilio's pattern: local participant first, then remote)
+  getAllParticipants() {
+    if (!this.room) {
+      return [];
     }
+
+    const remoteParticipants = Array.from(this.room.participants.values());
+    return [this.room.localParticipant, ...remoteParticipants];
+  }
+
+  // Get just remote participants
+  getRemoteParticipants() {
+    if (!this.room) {
+      return [];
+    }
+    return Array.from(this.room.participants.values());
+  }
+
+  // Get local participant
+  getLocalParticipant() {
+    return this.room?.localParticipant || null;
   }
 
   // Mute/unmute audio

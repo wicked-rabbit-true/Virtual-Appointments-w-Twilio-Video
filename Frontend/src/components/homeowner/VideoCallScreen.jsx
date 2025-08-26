@@ -88,33 +88,41 @@ const VideoCallScreen = () => {
       // Connect to video room
       const room = await videoService.connectToRoom(token, storedRoomName);
       
-      // Attach local video immediately after successful connection
-      if (localVideoRef.current) {
-        const attached = videoService.attachLocalVideo(localVideoRef.current);
+      // Using Twilio's unified participant approach
+      const localParticipant = videoService.getLocalParticipant();
+      const remoteParticipants = videoService.getRemoteParticipants();
+      
+      // Attach local participant video (homeowner)
+      if (localParticipant && localVideoRef.current) {
+        const attached = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
         if (!attached) {
           // Retry with a slight delay if first attempt fails
           setTimeout(() => {
-            if (localVideoRef.current) {
-              videoService.attachLocalVideo(localVideoRef.current);
+            if (localVideoRef.current && localParticipant) {
+              videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
             }
           }, 100);
         }
       }
 
-      // Handle remote participants
-      room.participants.forEach(participant => {
-        if (remoteVideoRef.current) {
-          videoService.attachRemoteVideo(participant, remoteVideoRef.current);
-        }
-        setParticipantCount(prev => prev + 1);
-      });
+      // Attach remote participant video (agent) - for 1-on-1 calls, take the first remote participant
+      if (remoteParticipants.length > 0 && remoteVideoRef.current) {
+        const agent = remoteParticipants[0]; // In 1-on-1 call, agent is the first remote participant
+        videoService.attachParticipantVideo(agent, remoteVideoRef.current, false);
+      }
+
+      // Update participant count (local + remote)
+      setParticipantCount(1 + remoteParticipants.length);
 
       // Listen for participant events
       room.on('participantConnected', participant => {
         console.log('Participant connected:', participant.identity);
+        
+        // In a 1-on-1 call, the new participant is the agent
         if (remoteVideoRef.current) {
-          videoService.attachRemoteVideo(participant, remoteVideoRef.current);
+          videoService.attachParticipantVideo(participant, remoteVideoRef.current, false);
         }
+        
         setParticipantCount(prev => prev + 1);
         enqueueSnackbar('Agent joined the call', { variant: 'success' });
       });
@@ -123,10 +131,12 @@ const VideoCallScreen = () => {
         console.log('Participant disconnected:', participant.identity);
         setParticipantCount(prev => Math.max(1, prev - 1));
         
-        // Clean up remote video
+        // Clean up remote video when agent leaves
         if (remoteVideoRef.current) {
           remoteVideoRef.current.innerHTML = '';
         }
+        
+        enqueueSnackbar('Agent left the call', { variant: 'warning' });
       });
 
       room.on('disconnected', () => {
@@ -188,9 +198,9 @@ const VideoCallScreen = () => {
   };
 
   const refreshVideo = () => {
-    console.log('Refreshing video manually...');
-    if (localVideoRef.current) {
-      const success = videoService.refreshLocalVideo(localVideoRef.current);
+    const localParticipant = videoService.getLocalParticipant();
+    if (localParticipant && localVideoRef.current) {
+      const success = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
       if (success) {
         enqueueSnackbar('Video refreshed successfully', { variant: 'success' });
       } else {
