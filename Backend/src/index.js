@@ -14,9 +14,7 @@ const options = {
 };
 
 // Create HTTP server
-const server = https.createServer(options, app).listen(PORT, () => {
-    console.log(`Server running at https://localhost:${PORT}/`);
-});
+const server = https.createServer(options, app)
 
 // Initialize Socket.IO
 const io = socketIo(server, {
