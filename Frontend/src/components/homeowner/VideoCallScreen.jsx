@@ -3,14 +3,14 @@ import { useSnackbar } from 'notistack';
 import { useNavigate } from 'react-router-dom';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 
+import CallEndIcon from '@mui/icons-material/CallEnd';
 import MicIcon from '@mui/icons-material/Mic';
 import MicOffIcon from '@mui/icons-material/MicOff';
-import CallEndIcon from '@mui/icons-material/CallEnd';
+import PersonIcon from '@mui/icons-material/Person';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import VideocamOffIcon from '@mui/icons-material/VideocamOff';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import WarningIcon from '@mui/icons-material/Warning';
-import PersonIcon from '@mui/icons-material/Person';
 import {
   Box,
   Chip,

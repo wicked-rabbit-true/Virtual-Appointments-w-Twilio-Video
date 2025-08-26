@@ -203,6 +203,7 @@ class VideoService {
   }
 
   // Attach participant video using Twilio's publications pattern
+  // eslint-disable-next-line class-methods-use-this
   attachParticipantVideo(participant, container, isLocalParticipant = false) {
     if (!container || !participant) {
       return false;
@@ -224,7 +225,12 @@ class VideoService {
     publications.forEach(publication => {
       // For local participant, check if track exists directly
       // For remote participant, check if subscribed
-      const track = isLocalParticipant ? publication.track : (publication.isSubscribed ? publication.track : null);
+      let track = null;
+      if (isLocalParticipant) {
+        track = publication.track;
+      } else if (publication.isSubscribed) {
+        track = publication.track;
+      }
       
       if (track && track.kind === 'video' && !track.name.includes('screen')) {
         try {
@@ -242,7 +248,7 @@ class VideoService {
             videoElement.muted = true;
             
             // Mirror local video for front-facing cameras
-            const mediaStreamTrack = track.mediaStreamTrack;
+            const { mediaStreamTrack } = track;
             const isFrontFacing = mediaStreamTrack?.getSettings().facingMode !== 'environment';
             if (isFrontFacing) {
               videoElement.style.transform = 'scaleX(-1)';
