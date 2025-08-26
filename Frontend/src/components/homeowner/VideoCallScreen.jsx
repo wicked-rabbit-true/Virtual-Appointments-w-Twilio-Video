@@ -67,7 +67,7 @@ const VideoCallScreen = () => {
       
       // Show media status feedback
       if (connectionResult.mediaStatus) {
-        const { hasAudio, hasVideo, isLegacy } = connectionResult.mediaStatus;
+        const { hasAudio, hasVideo, message, isLegacy } = connectionResult.mediaStatus;
         
         if (isLegacy) {
           enqueueSnackbar('Using legacy browser features - some functionality may be limited', { 

@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { useSnackbar } from 'notistack';
 import { useNavigate } from 'react-router-dom';
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 
 import PersonIcon from '@mui/icons-material/Person';
 import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
@@ -29,6 +29,7 @@ const WaitingRoom = () => {
     status: 'waiting',
   });
   const [progress, setProgress] = useState(0);
+  const [mediaPermissions, setMediaPermissions] = useState(null);
   const initializedRef = useRef(false); // Ref to track initialization
 
   const fetchQueueStatus = useCallback(async (sessionId) => {
@@ -127,6 +128,8 @@ const WaitingRoom = () => {
   };
 
   const handlePermissionResult = (result) => {
+    setMediaPermissions(result);
+    
     if (!result.canProceed && result.overall.error) {
       // Show warning if there are critical issues
       if (result.overall.error.includes('not supported')) {

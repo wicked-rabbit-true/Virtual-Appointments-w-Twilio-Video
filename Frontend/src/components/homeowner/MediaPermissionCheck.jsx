@@ -1,25 +1,26 @@
+import React, { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { motion } from 'framer-motion';
-import React, { useState, useEffect, useCallback } from 'react';
 
 import MicIcon from '@mui/icons-material/Mic';
-import ErrorIcon from '@mui/icons-material/Error';
 import MicOffIcon from '@mui/icons-material/MicOff';
-import WarningIcon from '@mui/icons-material/Warning';
 import VideocamIcon from '@mui/icons-material/Videocam';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import VideocamOffIcon from '@mui/icons-material/VideocamOff';
+import WarningIcon from '@mui/icons-material/Warning';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import ErrorIcon from '@mui/icons-material/Error';
 import {
   Box,
   Card,
   Chip,
   Button,
   Typography,
+  IconButton,
   LinearProgress,
 } from '@mui/material';
 
 import videoService from '../../services/videoService';
-import { getCompatibilityReport } from '../../utils/browser-compatibility';
+import { getCompatibilityReport, getBrowserInfo } from '../../utils/browser-compatibility';
 
 const MediaPermissionCheck = ({ onPermissionResult }) => {
   const [checking, setChecking] = useState(true);
@@ -31,7 +32,7 @@ const MediaPermissionCheck = ({ onPermissionResult }) => {
   const [requesting, setRequesting] = useState(false);
   const [browserInfo, setBrowserInfo] = useState(null);
 
-  const checkPermissions = useCallback(async () => {
+  const checkPermissions = async () => {
     setChecking(true);
     
     try {
@@ -93,7 +94,7 @@ const MediaPermissionCheck = ({ onPermissionResult }) => {
     } finally {
       setChecking(false);
     }
-  }, [onPermissionResult]);
+  };
 
   const requestPermissions = async () => {
     setRequesting(true);
@@ -103,7 +104,7 @@ const MediaPermissionCheck = ({ onPermissionResult }) => {
 
   useEffect(() => {
     checkPermissions();
-  }, [checkPermissions]);
+  }, []);
 
   const getPermissionIcon = (permission) => {
     if (permission.granted) return <CheckCircleIcon color="success" />;
@@ -190,15 +191,11 @@ const MediaPermissionCheck = ({ onPermissionResult }) => {
         sx={{
           p: 3,
           mb: 3,
-          background: (() => {
-            if (status.color === 'success') {
-              return 'linear-gradient(135deg, #e8f5e8 0%, #c8e6c9 100%)';
-            }
-            if (status.color === 'warning') {
-              return 'linear-gradient(135deg, #fff3e0 0%, #ffcc02 100%)';
-            }
-            return 'linear-gradient(135deg, #ffebee 0%, #ffcdd2 100%)';
-          })(),
+          background: status.color === 'success' 
+            ? 'linear-gradient(135deg, #e8f5e8 0%, #c8e6c9 100%)'
+            : status.color === 'warning'
+            ? 'linear-gradient(135deg, #fff3e0 0%, #ffcc02 100%)'
+            : 'linear-gradient(135deg, #ffebee 0%, #ffcdd2 100%)',
         }}
       >
         {/* Header */}
