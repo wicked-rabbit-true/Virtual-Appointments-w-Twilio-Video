@@ -1,14 +1,21 @@
 require('dotenv').config();
 
-const http = require('http');
+const https = require('https');
 const socketIo = require('socket.io');
 const app = require('./app');
 const SocketService = require('./services/socketService');
 
 const PORT = process.env.PORT || 5000;
 
+const options = {
+    key: fs.readFileSync('/etc/nginx/ssl/twilio.work.gd.key'),
+    cert: fs.readFileSync('/etc/nginx/ssl/twilio.work.gd.cer')
+};
+
 // Create HTTP server
-const server = http.createServer(app);
+const server = https.createServer(options, app).listen(PORT, () => {
+    console.log(`Server running at https://localhost:${PORT}/`);
+});
 
 // Initialize Socket.IO
 const io = socketIo(server, {
