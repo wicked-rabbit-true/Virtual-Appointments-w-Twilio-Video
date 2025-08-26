@@ -197,7 +197,7 @@ npm start
 
 ### Health Check
 ```bash
-curl http://174.138.75.127:5000/health
+curl https://174.138.75.127:5000/health
 ```
 
 ### Test Credentials (from seed)
