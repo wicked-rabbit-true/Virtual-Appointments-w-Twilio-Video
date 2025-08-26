@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { useSnackbar } from 'notistack';
 import { useNavigate } from 'react-router-dom';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 
 import PersonIcon from '@mui/icons-material/Person';
 import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
