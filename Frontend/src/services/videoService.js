@@ -202,7 +202,7 @@ class VideoService {
     this.remoteParticipants.clear();
   }
 
-  // Attach local video to DOM element using video element approach (like Twilio)
+  // Attach local video to DOM element
   attachLocalVideo(container) {
     if (!container) {
       return false;
@@ -219,10 +219,10 @@ class VideoService {
     if (this.localTracks && this.localTracks.length > 0) {
       const videoTrack = this.localTracks.find(track => track.kind === 'video');
       
-      if (videoTrack && videoTrack.mediaStreamTrack) {
+      if (videoTrack) {
+        // Try track.attach() first (most reliable for local tracks)
         try {
-          // Create video element directly (like Twilio VideoTrack component)
-          const videoElement = document.createElement('video');
+          const videoElement = videoTrack.attach();
           
           // Set video element properties
           videoElement.muted = true; // Prevent echo for local video
@@ -234,14 +234,9 @@ class VideoService {
           videoElement.style.height = '100%';
           videoElement.style.objectFit = 'cover';
           
-          // Create MediaStream and set as srcObject
-          const mediaStream = new MediaStream([videoTrack.mediaStreamTrack]);
-          videoElement.srcObject = mediaStream;
-          
           // Mirror local video for front-facing cameras
           const mediaStreamTrack = videoTrack.mediaStreamTrack;
           const isFrontFacing = mediaStreamTrack?.getSettings().facingMode !== 'environment';
-          
           if (isFrontFacing) {
             videoElement.style.transform = 'scaleX(-1)';
           }
@@ -249,21 +244,51 @@ class VideoService {
           container.appendChild(videoElement);
           return true;
         } catch (error) {
-          return false;
+          // Fallback to direct video element creation
+          try {
+            const videoElement = document.createElement('video');
+            
+            videoElement.muted = true;
+            videoElement.autoplay = true;
+            videoElement.playsInline = true;
+            videoElement.style.width = '100%';
+            videoElement.style.height = '100%';
+            videoElement.style.objectFit = 'cover';
+            
+            if (videoTrack.mediaStreamTrack) {
+              const mediaStream = new MediaStream([videoTrack.mediaStreamTrack]);
+              videoElement.srcObject = mediaStream;
+              
+              const mediaStreamTrack = videoTrack.mediaStreamTrack;
+              const isFrontFacing = mediaStreamTrack?.getSettings().facingMode !== 'environment';
+              if (isFrontFacing) {
+                videoElement.style.transform = 'scaleX(-1)';
+              }
+              
+              container.appendChild(videoElement);
+              return true;
+            }
+          } catch (fallbackError) {
+            return false;
+          }
         }
       }
     }
     return false;
   }
 
-  // Attach remote participant video to DOM element using video element approach
+  // Attach remote participant video to DOM element
   // eslint-disable-next-line class-methods-use-this
   attachRemoteVideo(participant, container) {
     if (!container) {
       return false;
     }
 
-    // Clear any existing content and properly clean up
+    // Clear existing content but keep track of participant ID to avoid conflicts
+    const participantId = participant.sid || participant.identity;
+    container.setAttribute('data-participant', participantId);
+    
+    // Clear any existing content
     Array.from(container.children).forEach(child => {
       if (child.tagName === 'VIDEO') {
         child.srcObject = null;
@@ -273,93 +298,103 @@ class VideoService {
 
     let videoAttached = false;
 
+    // Attach existing video tracks
     participant.tracks.forEach(publication => {
       if (publication.isSubscribed && publication.track && publication.track.kind === 'video') {
-        try {
-          // Create video element directly
-          const videoElement = document.createElement('video');
-          
-          // Set video element properties
-          videoElement.autoplay = true;
-          videoElement.playsInline = true;
-          
-          // Apply styling
-          videoElement.style.width = '100%';
-          videoElement.style.height = '100%';
-          videoElement.style.objectFit = 'cover';
-          
-          // Create MediaStream and set as srcObject
-          const mediaStream = new MediaStream([publication.track.mediaStreamTrack]);
-          videoElement.srcObject = mediaStream;
-          
-          container.appendChild(videoElement);
-          videoAttached = true;
-        } catch (error) {
-          // Fallback to track.attach() if direct approach fails
-          try {
-            const element = publication.track.attach();
-            element.autoplay = true;
-            element.playsInline = true;
-            element.style.width = '100%';
-            element.style.height = '100%';
-            element.style.objectFit = 'cover';
-            container.appendChild(element);
-            videoAttached = true;
-          } catch (attachError) {
-            // Silent fail
-          }
-        }
+        videoAttached = this.attachVideoTrack(publication.track, container) || videoAttached;
       }
     });
 
-    // Listen for new tracks
+    // Listen for new tracks (avoid duplicate listeners)
+    participant.removeAllListeners('trackSubscribed');
     participant.on('trackSubscribed', track => {
       if (track.kind === 'video') {
-        try {
-          // Create video element directly
-          const videoElement = document.createElement('video');
-          
-          videoElement.autoplay = true;
-          videoElement.playsInline = true;
-          videoElement.style.width = '100%';
-          videoElement.style.height = '100%';
-          videoElement.style.objectFit = 'cover';
-          
-          // Create MediaStream and set as srcObject
-          const mediaStream = new MediaStream([track.mediaStreamTrack]);
-          videoElement.srcObject = mediaStream;
-          
-          container.appendChild(videoElement);
-        } catch (error) {
-          // Fallback to track.attach()
-          try {
-            const element = track.attach();
-            element.autoplay = true;
-            element.playsInline = true;
-            element.style.width = '100%';
-            element.style.height = '100%';
-            element.style.objectFit = 'cover';
-            container.appendChild(element);
-          } catch (attachError) {
-            // Silent fail
-          }
+        // Only attach if this container is for this specific participant
+        const currentParticipant = container.getAttribute('data-participant');
+        if (currentParticipant === participantId) {
+          this.attachVideoTrack(track, container);
         }
       }
     });
 
+    // Listen for track unsubscribed
+    participant.removeAllListeners('trackUnsubscribed');
     participant.on('trackUnsubscribed', track => {
       if (track.kind === 'video') {
-        // Remove video elements from container
-        Array.from(container.children).forEach(child => {
-          if (child.tagName === 'VIDEO') {
-            child.srcObject = null;
-            child.remove();
-          }
-        });
+        const currentParticipant = container.getAttribute('data-participant');
+        if (currentParticipant === participantId) {
+          this.detachVideoTrack(track, container);
+        }
       }
     });
 
     return videoAttached;
+  }
+
+  // Helper method to attach a video track to a container
+  // eslint-disable-next-line class-methods-use-this
+  attachVideoTrack(track, container) {
+    try {
+      // Use track.attach() for most reliable attachment
+      const videoElement = track.attach();
+      
+      // Set video element properties
+      videoElement.autoplay = true;
+      videoElement.playsInline = true;
+      
+      // Apply styling
+      videoElement.style.width = '100%';
+      videoElement.style.height = '100%';
+      videoElement.style.objectFit = 'cover';
+      
+      container.appendChild(videoElement);
+      return true;
+    } catch (error) {
+      // Fallback to direct video element creation
+      try {
+        const videoElement = document.createElement('video');
+        
+        videoElement.autoplay = true;
+        videoElement.playsInline = true;
+        videoElement.style.width = '100%';
+        videoElement.style.height = '100%';
+        videoElement.style.objectFit = 'cover';
+        
+        if (track.mediaStreamTrack) {
+          const mediaStream = new MediaStream([track.mediaStreamTrack]);
+          videoElement.srcObject = mediaStream;
+          container.appendChild(videoElement);
+          return true;
+        }
+      } catch (fallbackError) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  // Helper method to detach a video track from a container
+  // eslint-disable-next-line class-methods-use-this
+  detachVideoTrack(track, container) {
+    try {
+      const detachedElements = track.detach();
+      detachedElements.forEach(element => {
+        if (element.parentNode === container) {
+          if (element.srcObject) {
+            element.srcObject = null;
+          }
+          element.remove();
+        }
+      });
+    } catch (error) {
+      // Fallback: remove all video elements from container
+      Array.from(container.children).forEach(child => {
+        if (child.tagName === 'VIDEO') {
+          child.srcObject = null;
+          child.remove();
+        }
+      });
+    }
   }
 
   // Mute/unmute audio
