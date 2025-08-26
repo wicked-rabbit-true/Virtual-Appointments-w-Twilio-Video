@@ -44,10 +44,7 @@ export const checkWebRTCSupport = () => {
 
   // Check secure context (HTTPS required)
   if (typeof window !== 'undefined') {
-    support.secureContext = window.isSecureContext || 
-                           window.location.protocol === 'file:' || 
-                           window.location.hostname === 'localhost' ||
-                           window.location.hostname === '127.0.0.1';
+    support.secureContext = window.isSecureContext || window.location.protocol === 'file:';
   }
 
   // Check WebRTC APIs

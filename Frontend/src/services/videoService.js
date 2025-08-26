@@ -39,19 +39,8 @@ class VideoService {
       }
 
       // Check for secure context (HTTPS required for getUserMedia)
-      const isSecureContext = typeof window !== 'undefined' && 
-        (window.isSecureContext || window.location.protocol === 'file:' || window.location.hostname === 'localhost');
-      
-      if (!isSecureContext) {
-        return {
-          hasCamera: false,
-          hasMicrophone: false,
-          devices: [],
-          error: 'Media devices require a secure context (HTTPS)',
-          isLegacy: false,
-          message: 'Please access this application over HTTPS or use localhost for development',
-          needsHTTPS: true
-        };
+      if (typeof window !== 'undefined' && !window.isSecureContext && window.location.protocol !== 'file:') {
+        throw new Error('Media devices require a secure context (HTTPS)');
       }
 
       // Check for mediaDevices API support
@@ -373,27 +362,6 @@ class VideoService {
   // eslint-disable-next-line class-methods-use-this
   async requestMediaPermissions() {
     try {
-      // Check secure context first
-      const isSecureContext = typeof window !== 'undefined' && 
-        (window.isSecureContext || window.location.protocol === 'file:' || window.location.hostname === 'localhost');
-      
-      if (!isSecureContext) {
-        return {
-          success: false,
-          message: 'Media devices require a secure context (HTTPS). Please access this application over HTTPS.',
-          needsHTTPS: true
-        };
-      }
-
-      // Check if mediaDevices API is available
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        return {
-          success: false,
-          message: 'Media devices API not supported in this browser. Please use a modern browser.',
-          unsupported: true
-        };
-      }
-
       // Request both audio and video permissions
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
