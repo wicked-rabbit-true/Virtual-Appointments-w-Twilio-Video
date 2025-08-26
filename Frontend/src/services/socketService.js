@@ -1,6 +1,6 @@
 import { io } from 'socket.io-client';
 
-const SOCKET_URL = import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || 'http://174.138.75.127:5000';
+const SOCKET_URL = import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || 'https://174.138.75.127:5000';
 
 class SocketService {
   constructor() {

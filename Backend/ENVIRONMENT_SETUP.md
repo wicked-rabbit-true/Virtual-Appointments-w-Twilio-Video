@@ -11,7 +11,7 @@ NODE_ENV=development
 
 # Server Configuration
 PORT=5000
-FRONTEND_URL=http://174.138.75.127:3031
+FRONTEND_URL=https://174.138.75.127:3031
 
 # JWT Configuration
 JWT_SECRET=your_jwt_secret_key_here_make_it_long_and_secure
