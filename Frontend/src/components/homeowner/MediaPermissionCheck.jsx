@@ -19,6 +19,7 @@ import {
 } from '@mui/material';
 
 import videoService from '../../services/videoService';
+import { logMediaDebuggingInfo } from '../../utils/dev-helpers';
 import { getCompatibilityReport } from '../../utils/browser-compatibility';
 
 const MediaPermissionCheck = ({ onPermissionResult }) => {
@@ -40,25 +41,67 @@ const MediaPermissionCheck = ({ onPermissionResult }) => {
       setBrowserInfo(compatibility);
       
       const mediaCheck = await videoService.checkMediaPermissions();
+      
+      // Handle HTTPS requirement early
+      if (mediaCheck.needsHTTPS) {
+        const httpsPermissions = {
+          audio: { granted: false, available: false, error: 'HTTPS required' },
+          video: { granted: false, available: false, error: 'HTTPS required' },
+          overall: { 
+            supported: false, 
+            secure: false, 
+            error: mediaCheck.error,
+            message: mediaCheck.message,
+            needsHTTPS: true,
+            compatibility
+          }
+        };
+        
+        setPermissions(httpsPermissions);
+        
+        if (onPermissionResult) {
+          onPermissionResult({
+            ...httpsPermissions,
+            canProceed: false
+          });
+        }
+        return;
+      }
+      
       const permissionResult = await videoService.requestMediaPermissions();
       
       const newPermissions = {
         audio: {
           granted: permissionResult.success && mediaCheck.hasMicrophone,
           available: mediaCheck.hasMicrophone,
-          error: !mediaCheck.hasMicrophone ? 'No microphone detected' : null
+          error: (() => {
+            if (!mediaCheck.hasMicrophone) return 'No microphone detected';
+            if (permissionResult.needsHTTPS) return 'HTTPS required';
+            if (!permissionResult.success) return permissionResult.message;
+            return null;
+          })()
         },
         video: {
           granted: permissionResult.success && mediaCheck.hasCamera,
           available: mediaCheck.hasCamera,
-          error: !mediaCheck.hasCamera ? 'No camera detected' : null
+          error: (() => {
+            if (!mediaCheck.hasCamera) return 'No camera detected';
+            if (permissionResult.needsHTTPS) return 'HTTPS required';
+            if (!permissionResult.success) return permissionResult.message;
+            return null;
+          })()
         },
         overall: {
           supported: compatibility.canProceed && (!mediaCheck.error || mediaCheck.isLegacy),
           secure: compatibility.webrtc.secureContext,
-          error: compatibility.issues.length > 0 ? compatibility.issues[0] : mediaCheck.error,
-          message: mediaCheck.message,
+          error: (() => {
+            if (compatibility.issues.length > 0) return compatibility.issues[0];
+            if (permissionResult.needsHTTPS) return permissionResult.message;
+            return mediaCheck.error;
+          })(),
+          message: permissionResult.needsHTTPS ? permissionResult.message : mediaCheck.message,
           isLegacy: mediaCheck.isLegacy,
+          needsHTTPS: permissionResult.needsHTTPS,
           compatibility
         }
       };
@@ -103,6 +146,11 @@ const MediaPermissionCheck = ({ onPermissionResult }) => {
 
   useEffect(() => {
     checkPermissions();
+    
+    // Log debugging info in development
+    if (import.meta.env.DEV) {
+      logMediaDebuggingInfo();
+    }
   }, [checkPermissions]);
 
   const getPermissionIcon = (permission) => {
@@ -324,6 +372,28 @@ const MediaPermissionCheck = ({ onPermissionResult }) => {
           </Typography>
         )}
 
+        {/* HTTPS Requirement Warning */}
+        {permissions.overall.needsHTTPS && (
+          <Typography 
+            variant="body2" 
+            color="error" 
+            sx={{ 
+              mb: 2, 
+              p: 2, 
+              backgroundColor: 'rgba(244, 67, 54, 0.1)',
+              borderRadius: 1,
+              border: '1px solid rgba(244, 67, 54, 0.3)'
+            }}
+          >
+            <strong>🔒 HTTPS Required:</strong> Video calls require a secure connection. 
+            {typeof window !== 'undefined' && window.location.hostname === 'localhost' ? (
+              <span> Please ensure your development server is configured correctly.</span>
+            ) : (
+              <span> Please access this application via HTTPS (https://) instead of HTTP.</span>
+            )}
+          </Typography>
+        )}
+
         {/* Legacy Browser Warning */}
         {permissions.overall.isLegacy && (
           <Typography 
@@ -341,7 +411,7 @@ const MediaPermissionCheck = ({ onPermissionResult }) => {
         )}
 
         {/* Action Button */}
-        {(!permissions.audio.granted && !permissions.video.granted) && (
+        {(!permissions.audio.granted && !permissions.video.granted) && !permissions.overall.needsHTTPS && (
           <Button
             variant="contained"
             onClick={requestPermissions}
