@@ -202,7 +202,7 @@ class VideoService {
     this.remoteParticipants.clear();
   }
 
-  // Attach local video to DOM element (following Twilio's approach)
+  // Attach local video to DOM element using video element approach (like Twilio)
   attachLocalVideo(container) {
     if (!container) {
       return false;
@@ -219,21 +219,26 @@ class VideoService {
     if (this.localTracks && this.localTracks.length > 0) {
       const videoTrack = this.localTracks.find(track => track.kind === 'video');
       
-      if (videoTrack && videoTrack.isStarted && !videoTrack.isStopped) {
+      if (videoTrack && videoTrack.mediaStreamTrack) {
         try {
-          const videoElement = videoTrack.attach();
+          // Create video element directly (like Twilio VideoTrack component)
+          const videoElement = document.createElement('video');
           
-          // Set video element properties following Twilio's approach
+          // Set video element properties
           videoElement.muted = true; // Prevent echo for local video
           videoElement.autoplay = true;
           videoElement.playsInline = true;
           
-          // Apply Twilio-style styling
+          // Apply styling
           videoElement.style.width = '100%';
           videoElement.style.height = '100%';
           videoElement.style.objectFit = 'cover';
           
-          // Mirror local video (like Twilio does)
+          // Create MediaStream and set as srcObject
+          const mediaStream = new MediaStream([videoTrack.mediaStreamTrack]);
+          videoElement.srcObject = mediaStream;
+          
+          // Mirror local video for front-facing cameras
           const mediaStreamTrack = videoTrack.mediaStreamTrack;
           const isFrontFacing = mediaStreamTrack?.getSettings().facingMode !== 'environment';
           
@@ -251,7 +256,7 @@ class VideoService {
     return false;
   }
 
-  // Attach remote participant video to DOM element (following Twilio's approach)
+  // Attach remote participant video to DOM element using video element approach
   // eslint-disable-next-line class-methods-use-this
   attachRemoteVideo(participant, container) {
     if (!container) {
@@ -271,55 +276,86 @@ class VideoService {
     participant.tracks.forEach(publication => {
       if (publication.isSubscribed && publication.track && publication.track.kind === 'video') {
         try {
-          const element = publication.track.attach();
+          // Create video element directly
+          const videoElement = document.createElement('video');
           
-          // Set video element properties following Twilio's approach
-          element.autoplay = true;
-          element.playsInline = true;
+          // Set video element properties
+          videoElement.autoplay = true;
+          videoElement.playsInline = true;
           
-          // Apply Twilio-style styling
-          element.style.width = '100%';
-          element.style.height = '100%';
-          element.style.objectFit = 'cover';
+          // Apply styling
+          videoElement.style.width = '100%';
+          videoElement.style.height = '100%';
+          videoElement.style.objectFit = 'cover';
           
-          container.appendChild(element);
+          // Create MediaStream and set as srcObject
+          const mediaStream = new MediaStream([publication.track.mediaStreamTrack]);
+          videoElement.srcObject = mediaStream;
+          
+          container.appendChild(videoElement);
           videoAttached = true;
         } catch (error) {
-          // Silent fail
+          // Fallback to track.attach() if direct approach fails
+          try {
+            const element = publication.track.attach();
+            element.autoplay = true;
+            element.playsInline = true;
+            element.style.width = '100%';
+            element.style.height = '100%';
+            element.style.objectFit = 'cover';
+            container.appendChild(element);
+            videoAttached = true;
+          } catch (attachError) {
+            // Silent fail
+          }
         }
       }
     });
 
-    // Listen for new tracks (following Twilio's pattern)
+    // Listen for new tracks
     participant.on('trackSubscribed', track => {
       if (track.kind === 'video') {
         try {
-          const element = track.attach();
-          element.autoplay = true;
-          element.playsInline = true;
-          element.style.width = '100%';
-          element.style.height = '100%';
-          element.style.objectFit = 'cover';
-          container.appendChild(element);
+          // Create video element directly
+          const videoElement = document.createElement('video');
+          
+          videoElement.autoplay = true;
+          videoElement.playsInline = true;
+          videoElement.style.width = '100%';
+          videoElement.style.height = '100%';
+          videoElement.style.objectFit = 'cover';
+          
+          // Create MediaStream and set as srcObject
+          const mediaStream = new MediaStream([track.mediaStreamTrack]);
+          videoElement.srcObject = mediaStream;
+          
+          container.appendChild(videoElement);
         } catch (error) {
-          // Silent fail
+          // Fallback to track.attach()
+          try {
+            const element = track.attach();
+            element.autoplay = true;
+            element.playsInline = true;
+            element.style.width = '100%';
+            element.style.height = '100%';
+            element.style.objectFit = 'cover';
+            container.appendChild(element);
+          } catch (attachError) {
+            // Silent fail
+          }
         }
       }
     });
 
     participant.on('trackUnsubscribed', track => {
       if (track.kind === 'video') {
-        try {
-          const detachedElements = track.detach();
-          detachedElements.forEach(element => {
-            if (element.srcObject) {
-              element.srcObject = null;
-            }
-            element.remove();
-          });
-        } catch (error) {
-          // Silent fail
-        }
+        // Remove video elements from container
+        Array.from(container.children).forEach(child => {
+          if (child.tagName === 'VIDEO') {
+            child.srcObject = null;
+            child.remove();
+          }
+        });
       }
     });
 
