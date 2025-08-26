@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: virtual-appointment-backend
+    env: node
+    buildCommand: npm install
+    startCommand: npm start
+    plan: starter
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+    # Required environment variables - set these in Render dashboard:
+    # - MONGODB_URI (your MongoDB connection string)
+    # - JWT_SECRET (secure random string for JWT signing)
+    # - JWT_EXPIRE (default: 7d)
+    # - TWILIO_ACCOUNT_SID (from Twilio console)
+    # - TWILIO_API_KEY (from Twilio console)
+    # - TWILIO_API_SECRET (from Twilio console)
+    # - FRONTEND_URL (your frontend deployment URL)
+    # - SENDGRID_API_KEY (optional, for email notifications)
+    # - SENDGRID_FROM_EMAIL (optional, sender email)
+    # - AGENT_NOTIFICATION_EMAIL (optional, agent notification email)
+    # - LOG_LEVEL (default: info)
+    # - MAX_FILE_SIZE (default: 10485760)
+    # - UPLOAD_DIR (default: uploads/)
+    # - RATE_LIMIT_WINDOW_MS (default: 900000)
+    # - RATE_LIMIT_MAX_REQUESTS (default: 100)
