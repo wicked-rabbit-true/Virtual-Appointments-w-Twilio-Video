@@ -13,6 +13,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import VideocamOffIcon from '@mui/icons-material/VideocamOff';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import WarningIcon from '@mui/icons-material/Warning';
+import PersonIcon from '@mui/icons-material/Person';
 import {
   Box,
   Chip,
@@ -402,55 +403,81 @@ const VideoEvaluationScreen = () => {
             <Box
               sx={{
                 display: 'grid',
-                gridTemplateColumns: participantCount > 1 ? '1fr 1fr' : '1fr',
+                gridTemplateColumns: '1fr 1fr',
                 gap: 2,
                 height: '60vh',
                 mb: 2,
               }}
             >
               {/* Remote Video (Homeowner) */}
-              {participantCount > 1 && (
-                <Paper
-                  elevation={4}
+              <Paper
+                elevation={4}
+                sx={{
+                  position: 'relative',
+                  backgroundColor: '#1a1a1a',
+                  borderRadius: 2,
+                  overflow: 'hidden',
+                  border: participantCount > 1 ? '2px solid #4caf50' : '2px solid #ff9800',
+                }}
+              >
+                <Box
+                  ref={remoteVideoRef}
                   sx={{
-                    position: 'relative',
-                    backgroundColor: '#1a1a1a',
-                    borderRadius: 2,
-                    overflow: 'hidden',
-                  }}
-                >
-                  <Box
-                    ref={remoteVideoRef}
-                    sx={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    '& video': {
                       width: '100%',
                       height: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      '& video': {
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                      },
-                    }}
-                  />
+                      objectFit: 'cover',
+                    },
+                  }}
+                />
+                <Box
+                  sx={{
+                    position: 'absolute',
+                    top: 8,
+                    left: 8,
+                    backgroundColor: participantCount > 1 ? 'rgba(76, 175, 80, 0.9)' : 'rgba(255, 152, 0, 0.9)',
+                    color: 'white',
+                    px: 2,
+                    py: 1,
+                    borderRadius: 2,
+                    fontSize: '0.9rem',
+                    fontWeight: 'bold',
+                  }}
+                >
+                  {participantCount > 1 ? `Homeowner - ${evaluationData?.homeowner?.name || 'Unknown'}` : 'Waiting for Homeowner...'}
+                </Box>
+                {participantCount === 1 && (
                   <Box
                     sx={{
                       position: 'absolute',
-                      bottom: 8,
-                      left: 8,
-                      backgroundColor: 'rgba(0,0,0,0.7)',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      backgroundColor: '#555',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                       color: 'white',
-                      px: 1,
-                      py: 0.5,
-                      borderRadius: 1,
-                      fontSize: '0.8rem',
+                      gap: 2,
                     }}
                   >
-                    Homeowner
+                    <PersonIcon sx={{ fontSize: 64, color: '#ff9800' }} />
+                    <Typography variant="h6" sx={{ textAlign: 'center' }}>
+                      Waiting for Homeowner
+                    </Typography>
+                    <Typography variant="body2" sx={{ textAlign: 'center', opacity: 0.8 }}>
+                      {evaluationData?.homeowner?.name || 'Homeowner'} will join shortly
+                    </Typography>
                   </Box>
-                </Paper>
-              )}
+                )}
+              </Paper>
 
               {/* Local Video (Agent) */}
               <Paper
@@ -460,6 +487,7 @@ const VideoEvaluationScreen = () => {
                   backgroundColor: '#1a1a1a',
                   borderRadius: 2,
                   overflow: 'hidden',
+                  border: '2px solid #2196f3',
                 }}
               >
                 <Box
@@ -480,14 +508,15 @@ const VideoEvaluationScreen = () => {
                 <Box
                   sx={{
                     position: 'absolute',
-                    bottom: 8,
+                    top: 8,
                     left: 8,
-                    backgroundColor: 'rgba(0,0,0,0.7)',
+                    backgroundColor: 'rgba(33, 150, 243, 0.9)',
                     color: 'white',
-                    px: 1,
-                    py: 0.5,
-                    borderRadius: 1,
-                    fontSize: '0.8rem',
+                    px: 2,
+                    py: 1,
+                    borderRadius: 2,
+                    fontSize: '0.9rem',
+                    fontWeight: 'bold',
                   }}
                 >
                   You (Agent)
