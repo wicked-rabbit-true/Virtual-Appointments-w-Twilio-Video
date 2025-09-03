@@ -17,7 +17,7 @@ connectDB();
 
 // CORS configuration
 const corsOptions = {
-  origin: 'https://174.138.75.127', // Allow this origin
+  origin: 'https://twilio.work.gd', // Allow this origin
   methods: ['GET', 'POST', 'PUT', 'DELETE'], // Allowed methods
   allowedHeaders: ['Content-Type', 'Authorization'], // Allowed headers
   optionsSuccessStatus: 200 // For legacy browser support

@@ -69,7 +69,7 @@ npm run db:seed
 npm run dev
 ```
 
-The backend will run on https://174.138.75.127:5000
+The backend will run on https://twilio.work.gd:5000
 
 ### 2. Frontend Setup
 
@@ -83,7 +83,7 @@ npm install
 npm run dev
 ```
 
-The frontend will run on https://174.138.75.127:3000
+The frontend will run on https://twilio.work.gd:3000
 
 ## Environment Configuration
 
@@ -102,7 +102,7 @@ FRONTEND_URL=http://174.138.75.127:3000
 
 ### Frontend (.env)
 ```bash
-VITE_API_BASE_URL=https://174.138.75.127:5000/api
+VITE_API_BASE_URL=https://twilio.work.gd:5000/api
 ```
 
 ## Default Login Credentials

@@ -88,27 +88,53 @@ const VideoCallScreen = () => {
       // Connect to video room
       const room = await videoService.connectToRoom(token, storedRoomName);
       
+      console.log('Room connected successfully:', room.name);
+      
+      // Wait a moment for tracks to be fully published
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
       // Using Twilio's unified participant approach
       const localParticipant = videoService.getLocalParticipant();
+
+      console.log("localParticipant", localParticipant, {
+        videoTracks: localParticipant?.videoTracks?.size || 0,
+        audioTracks: localParticipant?.audioTracks?.size || 0
+      });
+      
       const remoteParticipants = videoService.getRemoteParticipants();
       
       // Attach local participant video (homeowner)
       if (localParticipant && localVideoRef.current) {
+        console.log('Attempting to attach local video...');
         const attached = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
+        console.log('Local video attached:', attached);
+        
         if (!attached) {
-          // Retry with a slight delay if first attempt fails
+          console.log('First attempt failed, retrying in 1 second...');
+          // Retry with a longer delay if first attempt fails
           setTimeout(() => {
             if (localVideoRef.current && localParticipant) {
-              videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
+              console.log('Retrying local video attachment...');
+              const retryResult = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
+              console.log('Retry result:', retryResult);
             }
-          }, 100);
+          }, 1000);
         }
+      } else {
+        console.warn('Cannot attach local video:', {
+          hasParticipant: !!localParticipant,
+          hasVideoRef: !!localVideoRef.current
+        });
       }
 
       // Attach remote participant video (agent) - for 1-on-1 calls, take the first remote participant
       if (remoteParticipants.length > 0 && remoteVideoRef.current) {
         const agent = remoteParticipants[0]; // In 1-on-1 call, agent is the first remote participant
-        videoService.attachParticipantVideo(agent, remoteVideoRef.current, false);
+        console.log('Attempting to attach remote video for agent:', agent.identity);
+        const remoteAttached = videoService.attachParticipantVideo(agent, remoteVideoRef.current, false);
+        console.log('Remote video attached:', remoteAttached);
+      } else {
+        console.log('No remote participants yet or no remote video ref');
       }
 
       // Update participant count (local + remote)
@@ -120,7 +146,12 @@ const VideoCallScreen = () => {
         
         // In a 1-on-1 call, the new participant is the agent
         if (remoteVideoRef.current) {
-          videoService.attachParticipantVideo(participant, remoteVideoRef.current, false);
+          console.log('Attaching video for newly connected participant:', participant.identity);
+          // Small delay to let tracks publish
+          setTimeout(() => {
+            const attached = videoService.attachParticipantVideo(participant, remoteVideoRef.current, false);
+            console.log('Newly connected participant video attached:', attached);
+          }, 500);
         }
         
         setParticipantCount(prev => prev + 1);
@@ -147,6 +178,12 @@ const VideoCallScreen = () => {
 
       setConnected(true);
       enqueueSnackbar('Connected to evaluation call', { variant: 'success' });
+      
+      // Debug the video state after connection
+      setTimeout(() => {
+        console.log('Post-connection video state debug:');
+        videoService.debugVideoState();
+      }, 2000);
       
     } catch (error) {
       console.error('Error initializing video call:', error);
@@ -198,15 +235,27 @@ const VideoCallScreen = () => {
   };
 
   const refreshVideo = () => {
+    console.log('Refreshing video - debugging current state...');
+    videoService.debugVideoState();
+    
     const localParticipant = videoService.getLocalParticipant();
+    const remoteParticipants = videoService.getRemoteParticipants();
+    
+    // Refresh local video
     if (localParticipant && localVideoRef.current) {
+      console.log('Refreshing local video...');
       const success = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
-      if (success) {
-        enqueueSnackbar('Video refreshed successfully', { variant: 'success' });
-      } else {
-        enqueueSnackbar('Failed to refresh video', { variant: 'error' });
-      }
+      console.log('Local video refresh result:', success);
     }
+    
+    // Refresh remote video
+    if (remoteParticipants.length > 0 && remoteVideoRef.current) {
+      console.log('Refreshing remote video...');
+      const remoteSuccess = videoService.attachParticipantVideo(remoteParticipants[0], remoteVideoRef.current, false);
+      console.log('Remote video refresh result:', remoteSuccess);
+    }
+    
+    enqueueSnackbar('Video refresh attempted - check console for details', { variant: 'info' });
   };
 
   const formatDuration = (seconds) => {

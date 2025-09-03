@@ -206,8 +206,16 @@ class VideoService {
   // eslint-disable-next-line class-methods-use-this
   attachParticipantVideo(participant, container, isLocalParticipant = false) {
     if (!container || !participant) {
+      console.warn('attachParticipantVideo: Missing container or participant', { container: !!container, participant: !!participant });
       return false;
     }
+
+    console.log('Attaching video for participant:', {
+      isLocal: isLocalParticipant,
+      participantSid: participant.sid,
+      participantIdentity: participant.identity,
+      tracksCount: participant.tracks.size
+    });
 
     // Clear any existing content
     Array.from(container.children).forEach(child => {
@@ -219,57 +227,122 @@ class VideoService {
 
     let videoAttached = false;
 
-    // Use Twilio's publications pattern: participant.tracks.values()
-    const publications = Array.from(participant.tracks.values());
-    
-    publications.forEach(publication => {
-      // For local participant, check if track exists directly
-      // For remote participant, check if subscribed
-      let track = null;
-      if (isLocalParticipant) {
-        track = publication.track;
-      } else if (publication.isSubscribed) {
-        track = publication.track;
-      }
-      
-      if (track && track.kind === 'video' && !track.name.includes('screen')) {
-        try {
-          const videoElement = track.attach();
-          
-          // Set video element properties
-          videoElement.autoplay = true;
-          videoElement.playsInline = true;
-          videoElement.style.width = '100%';
-          videoElement.style.height = '100%';
-          videoElement.style.objectFit = 'cover';
-          
-          // Mute local video to prevent echo
-          if (isLocalParticipant) {
-            videoElement.muted = true;
+    // For local participant, use different approach
+    if (isLocalParticipant) {
+      // Try to use local tracks first (more reliable for local participant)
+      if (this.localTracks) {
+        const videoTrack = this.localTracks.find(track => track.kind === 'video' && !track.name.includes('screen'));
+        if (videoTrack) {
+          try {
+            console.log('Attaching local video track directly:', videoTrack);
+            const videoElement = videoTrack.attach();
+            
+            // Set video element properties
+            videoElement.autoplay = true;
+            videoElement.playsInline = true;
+            videoElement.muted = true; // Prevent echo
+            videoElement.style.width = '100%';
+            videoElement.style.height = '100%';
+            videoElement.style.objectFit = 'cover';
             
             // Mirror local video for front-facing cameras
-            const { mediaStreamTrack } = track;
+            const { mediaStreamTrack } = videoTrack;
             const isFrontFacing = mediaStreamTrack?.getSettings().facingMode !== 'environment';
             if (isFrontFacing) {
               videoElement.style.transform = 'scaleX(-1)';
             }
+            
+            container.appendChild(videoElement);
+            videoAttached = true;
+            console.log('Local video attached successfully');
+          } catch (error) {
+            console.error('Error attaching local video track:', error);
           }
-          
-          container.appendChild(videoElement);
-          videoAttached = true;
-        } catch (error) {
-          // Silent fail - track.attach() might not work in all scenarios
+        } else {
+          console.warn('No local video track found in localTracks');
         }
       }
-    });
+      
+      // Fallback: try publications method for local participant
+      if (!videoAttached) {
+        console.log('Trying publications method for local participant...');
+        const publications = Array.from(participant.videoTracks.values());
+        console.log('Local video publications:', publications.length);
+        
+        publications.forEach(publication => {
+          if (publication.track && !publication.track.name.includes('screen')) {
+            try {
+              console.log('Attaching local video via publication:', publication);
+              const videoElement = publication.track.attach();
+              
+              videoElement.autoplay = true;
+              videoElement.playsInline = true;
+              videoElement.muted = true;
+              videoElement.style.width = '100%';
+              videoElement.style.height = '100%';
+              videoElement.style.objectFit = 'cover';
+              
+              const { mediaStreamTrack } = publication.track;
+              const isFrontFacing = mediaStreamTrack?.getSettings().facingMode !== 'environment';
+              if (isFrontFacing) {
+                videoElement.style.transform = 'scaleX(-1)';
+              }
+              
+              container.appendChild(videoElement);
+              videoAttached = true;
+              console.log('Local video attached via publication');
+            } catch (error) {
+              console.error('Error attaching local video via publication:', error);
+            }
+          }
+        });
+      }
+    } else {
+      // For remote participants, use publications pattern
+      console.log('Attaching remote participant video...');
+      const publications = Array.from(participant.videoTracks.values());
+      console.log('Remote video publications:', publications.length);
+      
+      publications.forEach(publication => {
+        console.log('Checking publication:', {
+          trackSid: publication.trackSid,
+          isSubscribed: publication.isSubscribed,
+          hasTrack: !!publication.track
+        });
+        
+        if (publication.isSubscribed && publication.track && !publication.track.name.includes('screen')) {
+          try {
+            console.log('Attaching remote video track:', publication.track);
+            const videoElement = publication.track.attach();
+            
+            videoElement.autoplay = true;
+            videoElement.playsInline = true;
+            videoElement.style.width = '100%';
+            videoElement.style.height = '100%';
+            videoElement.style.objectFit = 'cover';
+            
+            container.appendChild(videoElement);
+            videoAttached = true;
+            console.log('Remote video attached successfully');
+          } catch (error) {
+            console.error('Error attaching remote video track:', error);
+          }
+        }
+      });
 
-    // For remote participants, listen for new track subscriptions (following Twilio pattern)
-    if (!isLocalParticipant) {
-      // Remove existing listeners to avoid duplicates
+      // Listen for new track subscriptions
       participant.removeAllListeners('trackSubscribed');
       participant.on('trackSubscribed', track => {
+        console.log('New track subscribed:', track.kind, track.name);
         if (track.kind === 'video' && !track.name.includes('screen')) {
           try {
+            // Clear container first to avoid multiple videos
+            Array.from(container.children).forEach(child => {
+              if (child.tagName === 'VIDEO') {
+                child.remove();
+              }
+            });
+            
             const videoElement = track.attach();
             videoElement.autoplay = true;
             videoElement.playsInline = true;
@@ -277,14 +350,16 @@ class VideoService {
             videoElement.style.height = '100%';
             videoElement.style.objectFit = 'cover';
             container.appendChild(videoElement);
+            console.log('New remote video track attached');
           } catch (error) {
-            // Silent fail
+            console.error('Error attaching newly subscribed track:', error);
           }
         }
       });
 
       participant.removeAllListeners('trackUnsubscribed');
       participant.on('trackUnsubscribed', track => {
+        console.log('Track unsubscribed:', track.kind);
         if (track.kind === 'video') {
           try {
             track.detach().forEach(element => {
@@ -293,13 +368,15 @@ class VideoService {
                 element.remove();
               }
             });
+            console.log('Remote video track detached');
           } catch (error) {
-            // Silent fail
+            console.error('Error detaching unsubscribed track:', error);
           }
         }
       });
     }
 
+    console.log('Video attachment result:', videoAttached);
     return videoAttached;
   }
 
@@ -566,6 +643,66 @@ class VideoService {
       return this.attachLocalVideo(container);
     }
     return false;
+  }
+
+  // Debug method to troubleshoot video issues
+  debugVideoState() {
+    console.log('=== VIDEO SERVICE DEBUG ===');
+    console.log('Room:', this.room?.name, 'State:', this.room?.state);
+    console.log('Local tracks count:', this.localTracks?.length || 0);
+    
+    if (this.localTracks) {
+      this.localTracks.forEach((track, i) => {
+        console.log(`Local Track ${i}:`, {
+          kind: track.kind,
+          name: track.name,
+          enabled: track.isEnabled,
+          muted: track.isMuted,
+          readyState: track.mediaStreamTrack?.readyState
+        });
+      });
+    }
+    
+    if (this.room?.localParticipant) {
+      const lp = this.room.localParticipant;
+      console.log('Local Participant:', {
+        sid: lp.sid,
+        identity: lp.identity,
+        videoTracks: lp.videoTracks.size,
+        audioTracks: lp.audioTracks.size
+      });
+      
+      lp.videoTracks.forEach(pub => {
+        console.log('Local Video Publication:', {
+          sid: pub.trackSid,
+          name: pub.trackName,
+          hasTrack: !!pub.track,
+          enabled: pub.track?.isEnabled
+        });
+      });
+    }
+    
+    if (this.room?.participants) {
+      console.log('Remote participants:', this.room.participants.size);
+      this.room.participants.forEach(participant => {
+        console.log('Remote Participant:', {
+          sid: participant.sid,
+          identity: participant.identity,
+          videoTracks: participant.videoTracks.size,
+          audioTracks: participant.audioTracks.size
+        });
+        
+        participant.videoTracks.forEach(pub => {
+          console.log('Remote Video Publication:', {
+            sid: pub.trackSid,
+            name: pub.trackName,
+            subscribed: pub.isSubscribed,
+            hasTrack: !!pub.track
+          });
+        });
+      });
+    }
+    console.log('=== END DEBUG ===');
   }
 
   // Get local video track (following Twilio's approach)

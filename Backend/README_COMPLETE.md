@@ -197,7 +197,7 @@ npm start
 
 ### Health Check
 ```bash
-curl https://174.138.75.127:5000/health
+curl https://twilio.work.gd:5000/health
 ```
 
 ### Test Credentials (from seed)
