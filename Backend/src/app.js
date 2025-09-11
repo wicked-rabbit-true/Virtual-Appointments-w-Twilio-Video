@@ -17,7 +17,7 @@ connectDB();
 
 // CORS configuration
 const corsOptions = {
-  origin: 'https://twilio.work.gd', // Allow this origin
+  origin: ['https://tap2connection.com', 'https://www.tap2connection.com', 'http://174.138.75.127'], // Allow this origin
   methods: ['GET', 'POST', 'PUT', 'DELETE'], // Allowed methods
   allowedHeaders: ['Content-Type', 'Authorization'], // Allowed headers
   optionsSuccessStatus: 200 // For legacy browser support
@@ -38,7 +38,7 @@ app.use((req, res, next) => {
 });
 
 // Health check endpoint
-app.get('/health', (req, res) => {
+app.get('/api/health', (req, res) => {
   res.json({
     success: true,
     message: 'Video Evaluation Platform API is running',

@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://twilio.work.gd:5000/api';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://tap2connection.com/api';
 
 // Create axios instance
 const api = axios.create({

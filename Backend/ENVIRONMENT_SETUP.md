@@ -6,12 +6,12 @@ Create a `.env` file in the `Backend` directory with the following variables:
 
 ```env
 # Database
-MONGODB_URI=mongodb://174.138.75.127:27017/virtual_appointment
+MONGODB_URI=mongodb://tap2connection.com:27017/virtual_appointment
 NODE_ENV=development
 
 # Server Configuration
 PORT=5000
-FRONTEND_URL=https://twilio.work.gd
+FRONTEND_URL=https://tap2connection.com
 
 # JWT Configuration
 JWT_SECRET=your_jwt_secret_key_here_make_it_long_and_secure
@@ -72,5 +72,5 @@ Make sure MongoDB is running on your system:
 
 1. Start the backend: `npm run dev` in Backend directory
 2. Start the frontend: `npm run dev` in Frontend directory
-3. Navigate to http://174.138.75.127
+3. Navigate to https://tap2connection.com
 4. Test the homeowner flow and agent login
