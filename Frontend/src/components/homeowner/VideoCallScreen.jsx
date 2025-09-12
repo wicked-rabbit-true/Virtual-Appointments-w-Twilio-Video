@@ -7,16 +7,12 @@ import CallEndIcon from '@mui/icons-material/CallEnd';
 import MicIcon from '@mui/icons-material/Mic';
 import MicOffIcon from '@mui/icons-material/MicOff';
 import PersonIcon from '@mui/icons-material/Person';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import VideocamOffIcon from '@mui/icons-material/VideocamOff';
-import WarningIcon from '@mui/icons-material/Warning';
 import {
   Box,
   Chip,
-  Alert,
   Paper,
-  Button,
   Container,
   Typography,
   IconButton,
@@ -39,12 +35,8 @@ const VideoCallScreen = () => {
   const [participantCount, setParticipantCount] = useState(1);
   const [callDuration, setCallDuration] = useState(0);
   const [mediaStatus, setMediaStatus] = useState({ hasCamera: false, hasMicrophone: false });
-  const [permissionError, setPermissionError] = useState(null);
-  // Room name is retrieved from localStorage when needed
 
   const handleEvaluationCompleted = useCallback((data) => {
-    console.log('Evaluation completed:', data);
-    
     // Store outcome data
     localStorage.setItem('evaluationOutcome', JSON.stringify(data));
     
@@ -68,7 +60,6 @@ const VideoCallScreen = () => {
 
       // Initialize media devices first
       const mediaInit = await videoService.initializeMediaDevices();
-      console.log('Media initialization result:', mediaInit);
       
       setMediaStatus({
         hasCamera: mediaInit.devices.hasCamera,
@@ -76,7 +67,6 @@ const VideoCallScreen = () => {
       });
 
       if (!mediaInit.success) {
-        setPermissionError(mediaInit.message);
         enqueueSnackbar(mediaInit.message, { variant: 'warning' });
       } else if (mediaInit.permissions.hasVideo || mediaInit.permissions.hasAudio) {
         enqueueSnackbar(
@@ -88,71 +78,82 @@ const VideoCallScreen = () => {
       // Connect to video room
       const room = await videoService.connectToRoom(token, storedRoomName);
       
-      console.log('Room connected successfully:', room.name);
-      
-      // Wait a moment for tracks to be fully published
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
       // Using Twilio's unified participant approach
       const localParticipant = videoService.getLocalParticipant();
-
-      console.log("localParticipant", localParticipant, {
-        videoTracks: localParticipant?.videoTracks?.size || 0,
-        audioTracks: localParticipant?.audioTracks?.size || 0
-      });
       
       const remoteParticipants = videoService.getRemoteParticipants();
       
-      // Attach local participant video (homeowner)
-      if (localParticipant && localVideoRef.current) {
-        console.log('Attempting to attach local video...');
-        const attached = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
-        console.log('Local video attached:', attached);
-        
-        if (!attached) {
-          console.log('First attempt failed, retrying in 1 second...');
-          // Retry with a longer delay if first attempt fails
-          setTimeout(() => {
-            if (localVideoRef.current && localParticipant) {
-              console.log('Retrying local video attachment...');
-              const retryResult = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
-              console.log('Retry result:', retryResult);
-            }
-          }, 1000);
+      // Wait for DOM refs to be ready and attach local participant video (homeowner)
+      const attachLocalVideo = () => {
+        if (localParticipant && localVideoRef.current) {
+          console.log("Attaching local video...");
+          const localAttached = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
+          console.log('Local video attachment result:', localAttached);
+          
+          // Update media status based on successful attachment
+          if (localAttached) {
+            setMediaStatus(prev => ({ ...prev, hasCamera: true }));
+          } else {
+            // Retry after a delay if initial attachment failed
+            console.log('Local video attachment failed, retrying in 2 seconds...');
+            setTimeout(() => {
+              if (localVideoRef.current) {
+                const retryResult = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
+                console.log('Local video retry result:', retryResult);
+                if (retryResult) {
+                  setMediaStatus(prev => ({ ...prev, hasCamera: true }));
+                }
+              }
+            }, 2000);
+          }
+          return true;
         }
-      } else {
+        
         console.warn('Cannot attach local video:', {
           hasParticipant: !!localParticipant,
-          hasVideoRef: !!localVideoRef.current
+          hasVideoRef: !!localVideoRef.current,
+          roomConnected: !!room
         });
+        return false;
+      };
+
+      // Try immediate attachment
+      const immediateSuccess = attachLocalVideo();
+      
+      // If immediate attachment failed due to missing ref, retry with delays
+      if (!immediateSuccess && localParticipant) {
+        console.log('Retrying local video attachment with delays...');
+        
+        // Try after 100ms
+        setTimeout(() => {
+          if (!attachLocalVideo()) {
+            // Try after 500ms
+            setTimeout(() => {
+              if (!attachLocalVideo()) {
+                // Final try after 1s
+                setTimeout(() => attachLocalVideo(), 1000);
+              }
+            }, 500);
+          }
+        }, 100);
       }
 
-      // Attach remote participant video (agent) - for 1-on-1 calls, take the first remote participant
-      if (remoteParticipants.length > 0 && remoteVideoRef.current) {
-        const agent = remoteParticipants[0]; // In 1-on-1 call, agent is the first remote participant
-        console.log('Attempting to attach remote video for agent:', agent.identity);
-        const remoteAttached = videoService.attachParticipantVideo(agent, remoteVideoRef.current, false);
-        console.log('Remote video attached:', remoteAttached);
-      } else {
-        console.log('No remote participants yet or no remote video ref');
-      }
+      // Remote video attachment is now handled automatically by videoService events
+      // when participants connect and publish tracks - no manual assignment needed
+      console.log('Remote video will be handled automatically by videoService events');
 
       // Update participant count (local + remote)
       setParticipantCount(1 + remoteParticipants.length);
 
-      // Listen for participant events
+      // Enhanced signaling event handling following Twilio best practices
+      
+      // Participant connection events
       room.on('participantConnected', participant => {
         console.log('Participant connected:', participant.identity);
         
-        // In a 1-on-1 call, the new participant is the agent
-        if (remoteVideoRef.current) {
-          console.log('Attaching video for newly connected participant:', participant.identity);
-          // Small delay to let tracks publish
-          setTimeout(() => {
-            const attached = videoService.attachParticipantVideo(participant, remoteVideoRef.current, false);
-            console.log('Newly connected participant video attached:', attached);
-          }, 500);
-        }
+        // Video track handling is now centralized in videoService
+        // The service automatically manages track subscription and video attachment
+        console.log(`Participant ${participant.identity} connected - videoService will handle track management`);
         
         setParticipantCount(prev => prev + 1);
         enqueueSnackbar('Agent joined the call', { variant: 'success' });
@@ -170,25 +171,40 @@ const VideoCallScreen = () => {
         enqueueSnackbar('Agent left the call', { variant: 'warning' });
       });
 
-      room.on('disconnected', () => {
-        console.log('Room disconnected');
+      // Network quality monitoring
+      room.on('networkQualityLevelChanged', (networkQualityLevel, participant) => {
+        if (participant === room.localParticipant) {
+          console.log('Local network quality:', networkQualityLevel);
+        } else {
+          console.log(`Remote participant ${participant.identity} network quality:`, networkQualityLevel);
+        }
+      });
+
+      // Dominant speaker detection
+      room.on('dominantSpeakerChanged', participant => {
+        if (participant) {
+          console.log('Dominant speaker:', participant.identity);
+        }
+      });
+
+      room.on('disconnected', (disconnectedRoom, error) => {
+        console.log('Room disconnected:', error ? error.message : 'Normal disconnect');
         videoService.forceDisconnect();
         setConnected(false);
+        
+        if (error) {
+          enqueueSnackbar(`Call ended: ${error.message}`, { variant: 'error' });
+        }
       });
+
+      // Track handling is now fully managed by videoService
+      // Components only need to handle UI state updates
 
       setConnected(true);
       enqueueSnackbar('Connected to evaluation call', { variant: 'success' });
       
-      // Debug the video state after connection
-      setTimeout(() => {
-        console.log('Post-connection video state debug:');
-        videoService.debugVideoState();
-      }, 2000);
-      
     } catch (error) {
-      console.error('Error initializing video call:', error);
       enqueueSnackbar('Failed to connect to video call', { variant: 'error' });
-      navigate('/homeowner/waiting');
     } finally {
       setLoading(false);
     }
@@ -212,6 +228,32 @@ const VideoCallScreen = () => {
     };
   }, [initializeVideoCall, handleEvaluationCompleted]);
 
+  // Effect to handle video attachment after refs are ready
+  useEffect(() => {
+    const checkAndAttachVideo = async () => {
+      // Wait for both refs to be available
+      if (localVideoRef.current && remoteVideoRef.current && videoService.room) {
+        console.log('DOM refs are ready, attempting video attachment...');
+        
+        // Set the remote container reference for videoService
+        videoService.setRemoteContainer(remoteVideoRef.current);
+        
+        const localParticipant = videoService.getLocalParticipant();
+        if (localParticipant) {
+          const success = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
+          console.log('Post-mount video attachment result:', success);
+          if (success) {
+            setMediaStatus(prev => ({ ...prev, hasCamera: true }));
+          }
+        }
+      }
+    };
+
+    // Small delay to ensure DOM is fully ready
+    const timer = setTimeout(checkAndAttachVideo, 100);
+    return () => clearTimeout(timer);
+  }, [connected]); // Run when connection status changes
+
   const toggleAudio = () => {
     const muted = videoService.toggleAudio();
     setAudioMuted(muted);
@@ -232,30 +274,6 @@ const VideoCallScreen = () => {
     videoService.disconnectFromRoom();
     socketService.disconnect();
     navigate('/homeowner');
-  };
-
-  const refreshVideo = () => {
-    console.log('Refreshing video - debugging current state...');
-    videoService.debugVideoState();
-    
-    const localParticipant = videoService.getLocalParticipant();
-    const remoteParticipants = videoService.getRemoteParticipants();
-    
-    // Refresh local video
-    if (localParticipant && localVideoRef.current) {
-      console.log('Refreshing local video...');
-      const success = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
-      console.log('Local video refresh result:', success);
-    }
-    
-    // Refresh remote video
-    if (remoteParticipants.length > 0 && remoteVideoRef.current) {
-      console.log('Refreshing remote video...');
-      const remoteSuccess = videoService.attachParticipantVideo(remoteParticipants[0], remoteVideoRef.current, false);
-      console.log('Remote video refresh result:', remoteSuccess);
-    }
-    
-    enqueueSnackbar('Video refresh attempted - check console for details', { variant: 'info' });
   };
 
   const formatDuration = (seconds) => {
@@ -346,39 +364,6 @@ const VideoCallScreen = () => {
           </Box>
         </motion.div>
 
-        {/* Permission Error Alert */}
-        {permissionError && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-          >
-            <Alert 
-              severity="warning" 
-              icon={<WarningIcon />}
-              sx={{ mb: 2, mx: 2 }}
-            >
-              <Typography variant="body2">
-                <strong>Media Access Issue:</strong> {permissionError}
-              </Typography>
-              <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
-                You can still participate in the call, but the agent may not be able to see or hear you clearly.
-              </Typography>
-              <Box sx={{ mt: 1 }}>
-                <Button 
-                  size="small" 
-                  startIcon={<RefreshIcon />}
-                  onClick={refreshVideo}
-                  variant="outlined"
-                  color="warning"
-                >
-                  Refresh Video
-                </Button>
-              </Box>
-            </Alert>
-          </motion.div>
-        )}
-
         {/* Video Container */}
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
@@ -408,6 +393,8 @@ const VideoCallScreen = () => {
             >
               <Box
                 ref={localVideoRef}
+                data-testid="local-video"
+                className="local-video"
                 sx={{
                   width: '100%',
                   height: '100%',
@@ -475,6 +462,8 @@ const VideoCallScreen = () => {
             >
               <Box
                 ref={remoteVideoRef}
+                data-testid="remote-video"
+                className="remote-video"
                 sx={{
                   width: '100%',
                   height: '100%',

@@ -4,23 +4,33 @@ const client = twilio(process.env.TWILIO_API_KEY, process.env.TWILIO_API_SECRET,
   accountSid: process.env.TWILIO_ACCOUNT_SID
 });
 
-// Generate access token for video rooms
-const generateAccessToken = (identity, roomName) => {
+// Generate access token for video rooms following Twilio security best practices
+const generateAccessToken = (identity, roomName, options = {}) => {
   const AccessToken = twilio.jwt.AccessToken;
   const VideoGrant = AccessToken.VideoGrant;
+
+  // Token expires in 1 hour by default (good security practice)
+  const defaultTtl = 3600; // 1 hour in seconds
+  const ttl = options.ttl || defaultTtl;
 
   const token = new AccessToken(
     process.env.TWILIO_ACCOUNT_SID,
     process.env.TWILIO_API_KEY,
     process.env.TWILIO_API_SECRET,
-    { identity }
+    { 
+      identity,
+      ttl // Token Time To Live
+    }
   );
 
+  // Video grant with specific room access and permissions
   const videoGrant = new VideoGrant({
-    room: roomName
+    room: roomName // Participant can only join this specific room
   });
 
   token.addGrant(videoGrant);
+  
+  console.log(`Generated Access Token for ${identity} to join room ${roomName}, expires in ${ttl} seconds`);
   return token.toJwt();
 };
 

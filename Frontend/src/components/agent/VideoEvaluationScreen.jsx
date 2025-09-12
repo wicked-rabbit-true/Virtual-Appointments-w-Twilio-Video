@@ -10,14 +10,11 @@ import MicIcon from '@mui/icons-material/Mic';
 import MicOffIcon from '@mui/icons-material/MicOff';
 import NoteAddIcon from '@mui/icons-material/NoteAdd';
 import PersonIcon from '@mui/icons-material/Person';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import VideocamOffIcon from '@mui/icons-material/VideocamOff';
-import WarningIcon from '@mui/icons-material/Warning';
 import {
   Box,
   Chip,
-  Alert,
   Paper,
   Button,
   Dialog,
@@ -43,6 +40,7 @@ import videoService from '../../services/videoService';
 const VideoEvaluationScreen = () => {
   const navigate = useNavigate();
   const { enqueueSnackbar } = useSnackbar();
+
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
   
@@ -56,7 +54,6 @@ const VideoEvaluationScreen = () => {
   const [endCallDialog, setEndCallDialog] = useState(false);
   const [endingCall, setEndingCall] = useState(false);
   const [mediaStatus, setMediaStatus] = useState({ hasCamera: false, hasMicrophone: false });
-  const [permissionError, setPermissionError] = useState(null);
 
   const { register, handleSubmit, watch, formState: { errors } } = useForm({
     defaultValues: {
@@ -91,7 +88,6 @@ const VideoEvaluationScreen = () => {
       });
 
       if (!mediaInit.success) {
-        setPermissionError(mediaInit.message);
         enqueueSnackbar(mediaInit.message, { variant: 'warning' });
       } else if (mediaInit.permissions.hasVideo || mediaInit.permissions.hasAudio) {
         enqueueSnackbar(
@@ -107,36 +103,70 @@ const VideoEvaluationScreen = () => {
       const localParticipant = videoService.getLocalParticipant();
       const remoteParticipants = videoService.getRemoteParticipants();
       
-      // Attach local participant video (agent)
-      if (localParticipant && localVideoRef.current) {
-        const attached = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
-        if (!attached) {
-          // Retry with a slight delay if first attempt fails
-          setTimeout(() => {
-            if (localVideoRef.current && localParticipant) {
-              videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
-            }
-          }, 100);
+      // Wait for DOM refs to be ready and attach local participant video (agent)
+      const attachLocalVideo = () => {
+        if (localParticipant && localVideoRef.current) {
+          const localAttached = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
+          console.log('Agent local video attachment result:', localAttached);
+          
+          if (!localAttached) {
+            // Retry after a delay if initial attachment failed
+            console.log('Agent local video attachment failed, retrying in 2 seconds...');
+            setTimeout(() => {
+              if (localVideoRef.current) {
+                const retryResult = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
+                console.log('Agent local video retry result:', retryResult);
+              }
+            }, 2000);
+          }
+          return true;
         }
+        
+        console.warn('Cannot attach agent local video:', {
+          hasParticipant: !!localParticipant,
+          hasVideoRef: !!localVideoRef.current,
+          roomConnected: !!room
+        });
+        return false;
+      };
+
+      // Try immediate attachment
+      const immediateSuccess = attachLocalVideo();
+      
+      // If immediate attachment failed due to missing ref, retry with delays
+      if (!immediateSuccess && localParticipant) {
+        console.log('Retrying local video attachment with delays...');
+        
+        // Try after 100ms
+        setTimeout(() => {
+          if (!attachLocalVideo()) {
+            // Try after 500ms
+            setTimeout(() => {
+              if (!attachLocalVideo()) {
+                // Final try after 1s
+                setTimeout(() => attachLocalVideo(), 1000);
+              }
+            }, 500);
+          }
+        }, 100);
       }
 
-      // Attach remote participant video (homeowner) - for 1-on-1 calls, take the first remote participant
-      if (remoteParticipants.length > 0 && remoteVideoRef.current) {
-        const homeowner = remoteParticipants[0]; // In 1-on-1 call, homeowner is the first remote participant
-        videoService.attachParticipantVideo(homeowner, remoteVideoRef.current, false);
-      }
+      // Remote video attachment is now handled automatically by videoService events
+      // when participants connect and publish tracks - no manual assignment needed
+      console.log('Remote video will be handled automatically by videoService events');
 
       // Update participant count (local + remote)
       setParticipantCount(1 + remoteParticipants.length);
 
-      // Listen for participant events
+      // Enhanced signaling event handling following Twilio best practices
+      
+      // Participant connection events
       room.on('participantConnected', participant => {
-        console.log('Participant connected:', participant.identity);
+        console.log('Homeowner participant connected:', participant.identity);
         
-        // In a 1-on-1 call, the new participant is the homeowner
-        if (remoteVideoRef.current) {
-          videoService.attachParticipantVideo(participant, remoteVideoRef.current, false);
-        }
+        // Video track handling is now centralized in videoService
+        // The service automatically manages track subscription and video attachment
+        console.log(`Participant ${participant.identity} connected - videoService will handle track management`);
         
         setParticipantCount(prev => prev + 1);
         enqueueSnackbar('Homeowner joined the call', { variant: 'success' });
@@ -146,7 +176,6 @@ const VideoEvaluationScreen = () => {
         console.log('Participant disconnected:', participant.identity);
         setParticipantCount(prev => Math.max(1, prev - 1));
         
-        // Clean up remote video when homeowner leaves
         if (remoteVideoRef.current) {
           remoteVideoRef.current.innerHTML = '';
         }
@@ -154,10 +183,33 @@ const VideoEvaluationScreen = () => {
         enqueueSnackbar('Homeowner left the call', { variant: 'warning' });
       });
 
-      room.on('disconnected', () => {
-        console.log('Room disconnected');
-        setConnected(false);
+      // Network quality monitoring
+      room.on('networkQualityLevelChanged', (networkQualityLevel, participant) => {
+        if (participant === room.localParticipant) {
+          console.log('Local network quality:', networkQualityLevel);
+        } else {
+          console.log(`Remote participant ${participant.identity} network quality:`, networkQualityLevel);
+        }
       });
+
+      // Dominant speaker detection
+      room.on('dominantSpeakerChanged', participant => {
+        if (participant) {
+          console.log('Dominant speaker:', participant.identity);
+        }
+      });
+
+      room.on('disconnected', (disconnectedRoom, error) => {
+        console.log('Room disconnected:', error ? error.message : 'Normal disconnect');
+        setConnected(false);
+        
+        if (error) {
+          enqueueSnackbar(`Call ended: ${error.message}`, { variant: 'error' });
+        }
+      });
+
+      // Track handling is now fully managed by videoService
+      // Components only need to handle UI state updates
 
       setConnected(true);
       enqueueSnackbar('Connected to evaluation call', { variant: 'success' });
@@ -170,6 +222,29 @@ const VideoEvaluationScreen = () => {
       setLoading(false);
     }
   }, [navigate, enqueueSnackbar]);
+
+  // Effect to handle video attachment after refs are ready
+  useEffect(() => {
+    const checkAndAttachVideo = async () => {
+      // Wait for both refs to be available
+      if (localVideoRef.current && remoteVideoRef.current && videoService.room) {
+        console.log('DOM refs are ready, attempting video attachment...');
+        
+        // Set the remote container reference for videoService
+        videoService.setRemoteContainer(remoteVideoRef.current);
+        
+        const localParticipant = videoService.getLocalParticipant();
+        if (localParticipant) {
+          const success = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
+          console.log('Post-mount video attachment result:', success);
+        }
+      }
+    };
+
+    // Small delay to ensure DOM is fully ready
+    const timer = setTimeout(checkAndAttachVideo, 100);
+    return () => clearTimeout(timer);
+  }, [connected]); // Run when connection status changes
 
   useEffect(() => {
     initializeVideoCall();
@@ -205,17 +280,6 @@ const VideoEvaluationScreen = () => {
     setEndCallDialog(true);
   };
 
-  const refreshVideo = () => {
-    const localParticipant = videoService.getLocalParticipant();
-    if (localParticipant && localVideoRef.current) {
-      const success = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
-      if (success) {
-        enqueueSnackbar('Video refreshed successfully', { variant: 'success' });
-      } else {
-        enqueueSnackbar('Failed to refresh video', { variant: 'error' });
-      }
-    }
-  };
 
   const onSubmitEndCall = async (data) => {
     setEndingCall(true);
@@ -316,39 +380,6 @@ const VideoEvaluationScreen = () => {
 
       <Container maxWidth="lg">
         <Box sx={{ py: 2 }}>
-          {/* Permission Error Alert */}
-          {permissionError && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4 }}
-            >
-              <Alert 
-                severity="warning" 
-                icon={<WarningIcon />}
-                sx={{ mb: 2 }}
-              >
-                <Typography variant="body2">
-                  <strong>Media Access Issue:</strong> {permissionError}
-                </Typography>
-                <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
-                  You can still conduct the evaluation, but audio/video quality may be affected.
-                </Typography>
-                <Box sx={{ mt: 1 }}>
-                  <Button 
-                    size="small" 
-                    startIcon={<RefreshIcon />}
-                    onClick={refreshVideo}
-                    variant="outlined"
-                    color="warning"
-                  >
-                    Refresh Video
-                  </Button>
-                </Box>
-              </Alert>
-            </motion.div>
-          )}
-
           {/* Homeowner Info */}
           <motion.div
             initial={{ opacity: 0, y: -20 }}
@@ -423,6 +454,8 @@ const VideoEvaluationScreen = () => {
               >
                 <Box
                   ref={remoteVideoRef}
+                  data-testid="remote-video"
+                  className="remote-video"
                   sx={{
                     width: '100%',
                     height: '100%',
@@ -493,6 +526,8 @@ const VideoEvaluationScreen = () => {
               >
                 <Box
                   ref={localVideoRef}
+                  data-testid="local-video"
+                  className="local-video"
                   sx={{
                     width: '100%',
                     height: '100%',
