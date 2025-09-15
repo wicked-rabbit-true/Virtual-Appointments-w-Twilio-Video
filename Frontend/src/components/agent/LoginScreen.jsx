@@ -70,9 +70,7 @@ const LoginScreen = () => {
   };
 
   const handleForgotPassword = () => {
-    enqueueSnackbar('Password reset functionality would be implemented here', { 
-      variant: 'info' 
-    });
+    navigate('/agent/forgot-password');
   };
 
   return (

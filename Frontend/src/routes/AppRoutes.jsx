@@ -4,18 +4,20 @@ import { Route, Routes, Navigate } from 'react-router-dom';
 
 // Agent Components
 import Dashboard from '../components/agent/Dashboard';
-import LoginScreen from '../components/agent/LoginScreen';
-import WaitingRoom from '../components/homeowner/WaitingRoom';
-import RegisterScreen from '../components/agent/RegisterScreen';
-// Homeowner Components
-import WelcomeScreen from '../components/homeowner/WelcomeScreen';
-import NameInputScreen from '../components/homeowner/NameInputScreen';
-import VideoCallScreen from '../components/homeowner/VideoCallScreen';
 import EvaluationHistory from '../components/agent/EvaluationHistory';
+import ForgotPasswordScreen from '../components/agent/ForgotPasswordScreen';
+import LoginScreen from '../components/agent/LoginScreen';
+import RegisterScreen from '../components/agent/RegisterScreen';
+import ResetPasswordScreen from '../components/agent/ResetPasswordScreen';
 import SchedulingManagement from '../components/agent/SchedulingManagement';
-import PrequalifyingScreen from '../components/homeowner/PrequalifyingScreen';
 import VideoEvaluationScreen from '../components/agent/VideoEvaluationScreen';
+// Homeowner Components
+import NameInputScreen from '../components/homeowner/NameInputScreen';
 import PostEvaluationScreen from '../components/homeowner/PostEvaluationScreen';
+import PrequalifyingScreen from '../components/homeowner/PrequalifyingScreen';
+import VideoCallScreen from '../components/homeowner/VideoCallScreen';
+import WaitingRoom from '../components/homeowner/WaitingRoom';
+import WelcomeScreen from '../components/homeowner/WelcomeScreen';
 
 // Protected Route Component
 const ProtectedRoute = ({ children }) => {
@@ -43,6 +45,8 @@ const AppRoutes = () => (
       {/* Agent Routes */}
       <Route path="/agent/login" element={<LoginScreen />} />
       <Route path="/agent/register" element={<RegisterScreen />} />
+      <Route path="/agent/forgot-password" element={<ForgotPasswordScreen />} />
+      <Route path="/agent/reset-password" element={<ResetPasswordScreen />} />
       <Route 
         path="/agent/dashboard" 
         element={

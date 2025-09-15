@@ -2,108 +2,172 @@ const nodemailer = require('nodemailer');
 
 // Create transporter based on environment
 const createTransporter = () => {
-  if (process.env.SENDGRID_API_KEY) {
-    // Use SendGrid
-    return nodemailer.createTransport({
+  if (process.env.NODE_ENV === 'production') {
+    // Production: Use SendGrid or other production email service
+    return nodemailer.createTransporter({
       service: 'SendGrid',
       auth: {
-        user: 'apikey',
+        user: process.env.SENDGRID_API_USER,
         pass: process.env.SENDGRID_API_KEY
       }
     });
   } else {
-    // Use console output for development
-    return nodemailer.createTransport({
-      streamTransport: true,
-      newline: 'unix',
-      buffer: true
+    // Development: Use Ethereal Email for testing
+    return nodemailer.createTransporter({
+      host: 'smtp.ethereal.email',
+      port: 587,
+      auth: {
+        user: process.env.ETHEREAL_EMAIL || 'ethereal.user@ethereal.email',
+        pass: process.env.ETHEREAL_PASSWORD || 'ethereal.pass'
+      }
     });
   }
 };
 
-const transporter = createTransporter();
-
-// Send scheduling request notification to agents
-const sendSchedulingNotification = async (schedulingRequest) => {
-  const mailOptions = {
-    from: process.env.SENDGRID_FROM_EMAIL || 'noreply@example.com',
-    to: process.env.AGENT_NOTIFICATION_EMAIL || 'agents@example.com',
-    subject: 'New Evaluation Scheduling Request',
-    html: `
-      <h2>New Evaluation Scheduling Request</h2>
-      <p><strong>Name:</strong> ${schedulingRequest.name}</p>
-      <p><strong>Email:</strong> ${schedulingRequest.email}</p>
-      <p><strong>Phone:</strong> ${schedulingRequest.phone}</p>
-      <p><strong>Preferred Date:</strong> ${schedulingRequest.preferredDate.toDateString()}</p>
-      <p><strong>Preferred Time:</strong> ${schedulingRequest.preferredTime}</p>
-      ${schedulingRequest.notes ? `<p><strong>Notes:</strong> ${schedulingRequest.notes}</p>` : ''}
-      <p><strong>Submitted:</strong> ${new Date().toLocaleString()}</p>
-      
-      <p>Please log in to the agent dashboard to manage this request.</p>
-    `
-  };
-
+const sendPasswordResetEmail = async (to, resetToken, userName) => {
   try {
-    if (process.env.NODE_ENV === 'development') {
-      console.log('📧 Email would be sent:', mailOptions);
-      return { success: true, messageId: 'dev-mode' };
+    const transporter = createTransporter();
+    
+    // Create reset URL
+    const resetUrl = `${process.env.FRONTEND_URL || 'https://tap2connection.com'}/agent/reset-password?token=${resetToken}`;
+    
+    const mailOptions = {
+      from: process.env.FROM_EMAIL || 'noreply@videoevaluation.com',
+      to: to,
+      subject: 'Password Reset Request - Video Evaluation Platform',
+      html: `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Password Reset</title>
+          <style>
+            body {
+              font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+              line-height: 1.6;
+              color: #333;
+              max-width: 600px;
+              margin: 0 auto;
+              padding: 20px;
+            }
+            .container {
+              background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+              padding: 30px;
+              border-radius: 10px;
+              color: white;
+              text-align: center;
+              margin-bottom: 20px;
+            }
+            .content {
+              background: #f9f9f9;
+              padding: 30px;
+              border-radius: 10px;
+              border: 1px solid #ddd;
+            }
+            .button {
+              display: inline-block;
+              background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+              color: white;
+              padding: 12px 30px;
+              text-decoration: none;
+              border-radius: 5px;
+              font-weight: bold;
+              margin: 20px 0;
+            }
+            .button:hover {
+              opacity: 0.9;
+            }
+            .footer {
+              margin-top: 30px;
+              padding-top: 20px;
+              border-top: 1px solid #eee;
+              font-size: 14px;
+              color: #666;
+              text-align: center;
+            }
+            .warning {
+              background: #fff3cd;
+              border: 1px solid #ffeaa7;
+              color: #856404;
+              padding: 15px;
+              border-radius: 5px;
+              margin: 20px 0;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <h1>🔒 Password Reset Request</h1>
+            <p>Video Evaluation Platform</p>
+          </div>
+          
+          <div class="content">
+            <h2>Hello ${userName},</h2>
+            
+            <p>We received a request to reset your password for your Video Evaluation Platform account.</p>
+            
+            <p>Click the button below to reset your password:</p>
+            
+            <div style="text-align: center;">
+              <a href="${resetUrl}" class="button">Reset My Password</a>
+            </div>
+            
+            <div class="warning">
+              <strong>⚠️ Important:</strong> This link will expire in <strong>1 hour</strong> for security reasons.
+            </div>
+            
+            <p>If you didn't request this password reset, please ignore this email. Your password will remain unchanged.</p>
+            
+            <p>For security reasons, if you're unable to click the button above, you can copy and paste the following link into your browser:</p>
+            
+            <p style="background: #f5f5f5; padding: 10px; border-radius: 5px; word-break: break-all; font-family: monospace; font-size: 12px;">
+              ${resetUrl}
+            </p>
+          </div>
+          
+          <div class="footer">
+            <p>This email was sent from the Video Evaluation Platform.<br/>
+            If you have any questions, please contact our support team.</p>
+            <p style="font-size: 12px; color: #999;">
+              This is an automated email. Please do not reply to this message.
+            </p>
+          </div>
+        </body>
+        </html>
+      `,
+      text: `
+        Hello ${userName},
+        
+        We received a request to reset your password for your Video Evaluation Platform account.
+        
+        Please click the following link to reset your password:
+        ${resetUrl}
+        
+        This link will expire in 1 hour for security reasons.
+        
+        If you didn't request this password reset, please ignore this email. Your password will remain unchanged.
+        
+        Best regards,
+        Video Evaluation Platform Team
+      `
+    };
+
+    const result = await transporter.sendMail(mailOptions);
+    console.log('Password reset email sent successfully:', result.messageId);
+    
+    // In development, log the ethereal preview URL
+    if (process.env.NODE_ENV !== 'production') {
+      console.log('Preview URL: %s', nodemailer.getTestMessageUrl(result));
     }
     
-    const info = await transporter.sendMail(mailOptions);
-    console.log('📧 Scheduling notification sent:', info.messageId);
-    return { success: true, messageId: info.messageId };
+    return { success: true, messageId: result.messageId };
   } catch (error) {
-    console.error('❌ Error sending scheduling notification:', error);
-    throw error;
-  }
-};
-
-// Send evaluation completion notification
-const sendEvaluationCompletionNotification = async (evaluation, homeowner, outcome) => {
-  const mailOptions = {
-    from: process.env.SENDGRID_FROM_EMAIL || 'noreply@example.com',
-    to: homeowner.email,
-    subject: 'Thank you for your evaluation session',
-    html: `
-      <h2>Thank you for participating in our evaluation!</h2>
-      <p>Hi ${homeowner.name},</p>
-      
-      <p>Thank you for taking the time to participate in our evaluation session. 
-      We appreciate your interest and the information you provided.</p>
-      
-      ${outcome === 'book_install' ? `
-        <p><strong>Next Steps:</strong> We're excited to move forward with you! 
-        You should have received information about booking your installation.</p>
-      ` : outcome === 'follow_up_later' ? `
-        <p><strong>Next Steps:</strong> We'll be in touch soon with more information 
-        about how we can help you.</p>
-      ` : `
-        <p>While this particular opportunity may not be the right fit at this time, 
-        we encourage you to stay in touch for future opportunities.</p>
-      `}
-      
-      <p>If you have any questions, please don't hesitate to reach out to us.</p>
-      
-      <p>Best regards,<br>The Evaluation Team</p>
-    `
-  };
-
-  try {
-    if (process.env.NODE_ENV === 'development') {
-      console.log('📧 Evaluation completion email would be sent:', mailOptions);
-      return { success: true, messageId: 'dev-mode' };
-    }
-    
-    const info = await transporter.sendMail(mailOptions);
-    console.log('📧 Evaluation completion notification sent:', info.messageId);
-    return { success: true, messageId: info.messageId };
-  } catch (error) {
-    console.error('❌ Error sending evaluation completion notification:', error);
-    throw error;
+    console.error('Error sending password reset email:', error);
+    throw new Error('Failed to send password reset email');
   }
 };
 
 module.exports = {
-  sendSchedulingNotification,
-  sendEvaluationCompletionNotification
+  sendPasswordResetEmail
 };
