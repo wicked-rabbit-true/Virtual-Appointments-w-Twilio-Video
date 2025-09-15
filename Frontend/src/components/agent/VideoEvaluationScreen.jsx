@@ -237,6 +237,13 @@ const VideoEvaluationScreen = () => {
         if (localParticipant) {
           const success = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
           console.log('Post-mount video attachment result:', success);
+          if (success) {
+            setMediaStatus(prev => ({ 
+              ...prev, 
+              hasCamera: true,
+              hasMicrophone: !!videoService.getLocalAudioTrack() 
+            }));
+          }
         }
       }
     };

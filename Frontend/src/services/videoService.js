@@ -307,11 +307,12 @@ class VideoService {
   }
 
   /**
-   * Clean up all video elements on the page for memory management
+   * Clean up all video and audio elements on the page for memory management
    * @private
    */
   // eslint-disable-next-line class-methods-use-this
   _cleanupVideoElements() {
+    // Clean up video elements
     const videoElements = document.querySelectorAll('video');
     videoElements.forEach(video => {
       if (video.srcObject) {
@@ -319,6 +320,15 @@ class VideoService {
       }
       // Additional cleanup for Chrome memory management
       video.load();
+    });
+    
+    // Clean up audio elements (remote participant audio)
+    const audioElements = document.querySelectorAll('audio[data-participant-sid]');
+    audioElements.forEach(audio => {
+      if (audio.srcObject) {
+        audio.srcObject = null;
+      }
+      audio.remove();
     });
   }
 
@@ -330,14 +340,11 @@ class VideoService {
    */
   async connectToRoom(token, roomName) {
     try {
-      console.log(`Connecting to room: ${roomName}`);
-      
       // Step 1: Request media permissions
       await this.requestMediaPermissions();
       
       // Step 2: Check available devices after permission request
       const { hasCamera, hasMicrophone } = await this.checkMediaPermissions();
-      console.log('Media devices available:', { hasCamera, hasMicrophone });
 
       // Step 3: Create local tracks based on available devices
       const localTracks = await this._createLocalTracks(hasCamera, hasMicrophone);
@@ -357,7 +364,6 @@ class VideoService {
       // Step 6: Wait for tracks to be fully published before allowing attachment
       await new Promise(resolve => setTimeout(resolve, 1000));
       
-      console.log('Successfully connected to room, tracks ready for attachment');
       return this.room;
     } catch (error) {
       console.error('Error connecting to room:', error);
@@ -389,31 +395,19 @@ class VideoService {
   async _createLocalTracks(hasCamera, hasMicrophone) {
     const trackOptions = this._buildTrackOptions(hasCamera, hasMicrophone);
     
-    console.log('Creating local tracks with options:', trackOptions);
-    
-    if (!trackOptions.audio && !trackOptions.video) {
-      console.log('No media devices available, joining without local tracks');
-      this.localTracks = [];
-      return [];
-    }
+      if (!trackOptions.audio && !trackOptions.video) {
+        this.localTracks = [];
+        return [];
+      }
 
-    try {
-      // Try to create tracks with preferred settings
-      this.localTracks = await Video.createLocalTracks(trackOptions);
-      console.log('Local tracks created successfully:', {
-        trackCount: this.localTracks.length,
-        tracks: this.localTracks.map(t => ({ 
-          kind: t.kind, 
-          name: t.name, 
-          enabled: t.isEnabled,
-          ready: t.mediaStreamTrack.readyState 
-        }))
-      });
-      return this.localTracks;
+      try {
+        // Try to create tracks with preferred settings
+        this.localTracks = await Video.createLocalTracks(trackOptions);
+        return this.localTracks;
     } catch (trackError) {
       console.error('Failed to create tracks with preferred settings:', trackError);
       console.warn('Trying fallback track creation...');
-      return this._createFallbackTracks(hasCamera);
+      return this._createFallbackTracks(hasCamera, hasMicrophone);
     }
   }
 
@@ -431,7 +425,6 @@ class VideoService {
     if (hasMicrophone) {
       trackOptions.audio = true;
     } else {
-      console.warn('No microphone detected, joining without audio');
       trackOptions.audio = false;
     }
 
@@ -441,7 +434,6 @@ class VideoService {
         name: `camera-${Date.now()}`
       };
     } else {
-      console.warn('No camera detected, joining without video');
       trackOptions.video = false;
     }
 
@@ -452,24 +444,47 @@ class VideoService {
    * Create fallback tracks with lower quality settings
    * @private
    * @param {boolean} hasCamera - Whether camera is available
+   * @param {boolean} hasMicrophone - Whether microphone is available
    * @returns {Promise<Array>} Array of fallback tracks
    */
-  async _createFallbackTracks(hasCamera) {
-    if (!hasCamera) {
+  async _createFallbackTracks(hasCamera, hasMicrophone) {
+    const fallbackOptions = {};
+    
+    // Try to create audio track if microphone is available
+    if (hasMicrophone) {
+      fallbackOptions.audio = true;
+    }
+    
+    // Try to create video track if camera is available
+    if (hasCamera) {
+      fallbackOptions.video = { 
+        ...VIDEO_CONFIG.FALLBACK_VIDEO,
+        name: `camera-fallback-${Date.now()}`
+      };
+    }
+    
+    // If no devices available, return empty array
+    if (!hasMicrophone && !hasCamera) {
       this.localTracks = [];
       return [];
     }
 
     try {
-      this.localTracks = await Video.createLocalTracks({ 
-        video: { 
-          ...VIDEO_CONFIG.FALLBACK_VIDEO,
-          name: `camera-fallback-${Date.now()}`
-        } 
-      });
+      this.localTracks = await Video.createLocalTracks(fallbackOptions);
       return this.localTracks;
-    } catch (videoError) {
-      console.error('Error creating fallback tracks:', videoError);
+    } catch (fallbackError) {
+      console.error('Error creating fallback tracks:', fallbackError);
+      
+      // Try audio-only fallback if video failed
+      if (hasMicrophone && hasCamera) {
+        try {
+          this.localTracks = await Video.createLocalTracks({ audio: true });
+          return this.localTracks;
+        } catch (audioError) {
+          console.error('Audio-only fallback also failed:', audioError);
+        }
+      }
+      
       this.localTracks = [];
       return [];
     }
@@ -503,13 +518,6 @@ class VideoService {
       }
     };
 
-    console.log('Connecting with options:', { 
-      roomName, 
-      trackCount: localTracks.length,
-      hasAudio: localTracks.some(t => t.kind === 'audio'),
-      hasVideo: localTracks.some(t => t.kind === 'video')
-    });
-
     return Video.connect(token, connectOptions);
   }
 
@@ -534,29 +542,20 @@ class VideoService {
       return;
     }
 
-    console.log('Setting up room-level participant event handlers...');
-    console.log(`Local participant: ${this.room.localParticipant.identity}`);
-    console.log(`Total participants in room: ${this.room.participants.size + 1} (including local)`);
-
     // Handle existing participants first (in case someone was already connected)
     this.room.participants.forEach(participant => {
-      console.log(`Existing participant found: ${participant.identity} (is local: ${participant === this.room.localParticipant})`);
       this._handleParticipantConnection(participant);
     });
 
     // Handle new participant connections
     this.room.on('participantConnected', participant => {
-      console.log(`Participant connected: ${participant.identity}`);
       this._handleParticipantConnection(participant);
     });
 
     // Handle participant disconnections
     this.room.on('participantDisconnected', participant => {
-      console.log(`Participant disconnected: ${participant.identity}`);
       this._handleParticipantDisconnection(participant);
     });
-
-    console.log('Room event handlers set up successfully');
   }
 
   /**
@@ -568,29 +567,21 @@ class VideoService {
   _handleParticipantConnection(participant, retryCount = 0) {
     // Skip if this is the local participant (we don't put local participant in remote container)
     if (participant === this.room.localParticipant) {
-      console.log(`Skipping local participant ${participant.identity} - not a remote participant`);
       return;
     }
-
-    console.log(`Handling REMOTE participant connection: ${participant.identity} (attempt ${retryCount + 1})`);
     
     // Get the remote video container for this page
     const container = this._getRemoteContainer(retryCount);
     if (!container) {
       // If container not found and we can still retry
       if (retryCount < 3) {
-        console.log(`Retrying participant connection for ${participant.identity} in ${(retryCount + 1) * 100}ms`);
         setTimeout(() => {
           this._handleParticipantConnection(participant, retryCount + 1);
         }, (retryCount + 1) * 100);
         return;
       }
-      
-      console.warn(`No remote video container found on current page for participant ${participant.identity} after ${retryCount + 1} attempts`);
       return;
     }
-
-    console.log(`Assigning current page's remote container to remote participant ${participant.identity}`);
     
     // For 1-on-1 calls, each remote participant uses the current page's remote container
     // This means homeowner page shows agent in its remote container
@@ -610,7 +601,6 @@ class VideoService {
     // Clean up the container assignment
     const container = this.participantContainers.get(participant.sid);
     if (container) {
-      console.log(`Cleaning up container for disconnected participant ${participant.identity}`);
       this._clearVideoContainer(container);
       this.participantContainers.delete(participant.sid);
     }
@@ -622,11 +612,9 @@ class VideoService {
    */
   setRemoteContainer(containerRef) {
     this.remoteContainerRef = containerRef;
-    console.log('Remote container reference set:', !!containerRef);
     
     // If we have a room and remote participants, process them now that we have a container
     if (this.room && containerRef) {
-      console.log('Reprocessing existing remote participants with new container reference');
       this.room.participants.forEach(participant => {
         // Only process if this participant doesn't already have a container assigned
         if (!this.participantContainers.has(participant.sid)) {
@@ -646,7 +634,6 @@ class VideoService {
   _getRemoteContainer(retryCount = 0) {
     // First, try to use the container reference set by the component
     if (this.remoteContainerRef) {
-      console.log('Using remote container reference from component');
       return this.remoteContainerRef;
     }
     
@@ -663,9 +650,6 @@ class VideoService {
     container = selectors.reduce((found, selector) => {
       if (found) return found;
       const element = document.querySelector(selector);
-      if (element) {
-        console.log(`Found remote container using selector "${selector}":`, element.className || element.dataset.testid);
-      }
       return element;
     }, null);
     
@@ -675,12 +659,9 @@ class VideoService {
     
     // If not found and we haven't retried too many times, wait and try again
     if (retryCount < 3) {
-      console.log(`Remote container not found with any selector, retrying in ${(retryCount + 1) * 100}ms (attempt ${retryCount + 1}/3)`);
       return null; // Will trigger retry in the calling function
     }
     
-    console.log(`No remote container found on current page after ${retryCount + 1} attempts with any selector`);
-    console.log('Available elements:', document.querySelectorAll('div[data-testid], div[class*="video"]').length);
     return null;
   }
 
@@ -689,13 +670,11 @@ class VideoService {
    * This is different from forceDisconnect as it's used for normal disconnection
    */
   disconnectFromRoom() {
-    console.log('Disconnecting from room...');
     this._disconnectRoom();
     this._cleanupLocalTracks();
     this._clearRemoteParticipants();
     this._cleanupParticipantContainers();
     this.remoteContainerRef = null; // Clear the container reference
-    console.log('Successfully disconnected from room');
   }
 
   // ==========================================
@@ -710,14 +689,6 @@ class VideoService {
    * @returns {boolean} Whether video was successfully attached
    */
   attachParticipantVideo(participant, container, isLocalParticipant = false) {
-    console.log('attachParticipantVideo called:', {
-      isLocal: isLocalParticipant,
-      hasParticipant: !!participant,
-      hasContainer: !!container,
-      participantSid: participant?.sid,
-      participantIdentity: participant?.identity
-    });
-
     if (!this._validateVideoAttachmentParams(participant, container)) {
       return false;
     }
@@ -727,13 +698,11 @@ class VideoService {
       // Check if this participant already has a container assigned
       const existingContainer = this.participantContainers.get(participant.sid);
       if (existingContainer && existingContainer !== container) {
-        console.log(`Participant ${participant.identity} changing container`);
         this._clearVideoContainer(existingContainer);
       }
       
       // Store the new container assignment
       this.participantContainers.set(participant.sid, container);
-      console.log(`Assigned container to participant ${participant.identity}`);
     }
 
     // Clear any existing video content
@@ -828,26 +797,11 @@ class VideoService {
    * @returns {boolean} Success status
    */
   _attachLocalVideo(container) {
-    console.log('Attempting to attach local video...');
-    
     if (!this.room || !this.room.localParticipant) {
-      console.warn('No room or local participant available for video attachment');
       return false;
     }
 
     const { localParticipant } = this.room;
-    console.log('Local participant status:', {
-      sid: localParticipant.sid,
-      identity: localParticipant.identity,
-      state: localParticipant.state,
-      videoTracksCount: localParticipant.videoTracks.size,
-      videoTracks: Array.from(localParticipant.videoTracks.values()).map(pub => ({
-        trackName: pub.trackName,
-        trackSid: pub.trackSid,
-        isEnabled: pub.isEnabled,
-        kind: pub.kind
-      }))
-    });
 
     // Find the local video track from published tracks
     const videoPublications = Array.from(localParticipant.videoTracks.values());
@@ -856,18 +810,8 @@ class VideoService {
     );
 
     if (!videoPublication || !videoPublication.track) {
-      console.warn('No local video track publication found', {
-        videoPublicationsCount: videoPublications.length,
-        publications: videoPublications.map(pub => ({ 
-          trackName: pub.trackName, 
-          hasTrack: !!pub.track,
-          kind: pub.kind 
-        }))
-      });
-      
       // Try to use localTracks as fallback if room tracks aren't ready
       if (this.localTracks && this.localTracks.length > 0) {
-        console.log('Falling back to direct local tracks');
         const directVideoTrack = this.localTracks.find(track => 
           track.kind === 'video' && !track.name.includes('screen')
         );
@@ -877,7 +821,6 @@ class VideoService {
             const videoElement = directVideoTrack.attach();
             this._configureLocalVideoElement(videoElement, directVideoTrack);
             container.appendChild(videoElement);
-            console.log('Local video attached via fallback method');
             return true;
           } catch (error) {
             console.error('Fallback video attachment failed:', error);
@@ -893,7 +836,6 @@ class VideoService {
       
       // Check if video track is enabled
       if (!videoTrack.isEnabled) {
-        console.warn('Video track is disabled, enabling it...');
         videoTrack.enable();
       }
 
@@ -901,22 +843,11 @@ class VideoService {
       this._configureLocalVideoElement(videoElement, videoTrack);
       container.appendChild(videoElement);
       
-      // Add error event listener
-      videoElement.addEventListener('error', (e) => {
-        console.error('Video element error:', e);
-      });
-
       // Force play if needed
-      videoElement.play().catch(e => {
-        console.warn('Autoplay prevented, but this is normal for local video:', e);
+      videoElement.play().catch(() => {
+        // Autoplay prevented, but this is normal for local video
       });
 
-      console.log('Local video attached successfully', {
-        trackName: videoPublication.trackName,
-        trackSid: videoPublication.trackSid,
-        videoSrc: videoElement.srcObject,
-        trackState: videoTrack.mediaStreamTrack.readyState
-      });
       return true;
     } catch (error) {
       console.error('Error attaching local video track:', error);
@@ -956,41 +887,28 @@ class VideoService {
    * @returns {boolean} Success status
    */
   _attachRemoteVideo(participant, container) {
-    console.log('Attempting to attach remote video...', {
-      participantId: participant.sid,
-      participantIdentity: participant.identity,
-      videoTracksCount: participant.videoTracks.size,
-      videoTracks: Array.from(participant.videoTracks.values()).map(pub => ({
-        name: pub.trackName,
-        isSubscribed: pub.isSubscribed,
-        isEnabled: pub.isEnabled,
-        trackSid: pub.trackSid
-      }))
-    });
-
     let videoAttached = false;
 
     // Attach existing video tracks
-    const publications = Array.from(participant.videoTracks.values());
-    publications.forEach(publication => {
-      console.log('Processing video publication:', {
-        name: publication.trackName,
-        isSubscribed: publication.isSubscribed,
-        isEnabled: publication.isEnabled,
-        shouldAttach: this._shouldAttachVideoTrack(publication)
-      });
-
+    const videoPublications = Array.from(participant.videoTracks.values());
+    videoPublications.forEach(publication => {
       if (this._shouldAttachVideoTrack(publication)) {
         const attached = this._attachVideoTrack(publication.track, container, participant);
         videoAttached = attached || videoAttached;
-        console.log('Video track attachment result:', attached);
+      }
+    });
+
+    // Attach existing audio tracks
+    const audioPublications = Array.from(participant.audioTracks.values());
+    audioPublications.forEach(publication => {
+      if (publication.isSubscribed && publication.track) {
+        this._attachAudioTrack(publication.track, participant);
       }
     });
 
     // Set up event listeners for dynamic track changes
     this._setupRemoteVideoEventListeners(participant, container);
 
-    console.log('Remote video attachment final result:', videoAttached);
     return videoAttached;
   }
 
@@ -1027,10 +945,6 @@ class VideoService {
       }
       
       container.appendChild(videoElement);
-      console.log('Remote video track attached successfully', {
-        trackName: track.name,
-        participantIdentity: participant?.identity
-      });
       return true;
     } catch (error) {
       console.error('Error attaching remote video track:', error);
@@ -1066,38 +980,23 @@ class VideoService {
 
     // Handle track published (when participant starts publishing)
     participant.on('trackPublished', publication => {
-      console.log('Track published:', {
-        kind: publication.kind,
-        trackName: publication.trackName,
-        trackSid: publication.trackSid
-      });
-      
+      // Track is published but may not be subscribed yet
       if (publication.kind === 'video' && !publication.trackName.includes('screen')) {
-        // Track is published but may not be subscribed yet
-        console.log('Video track published, waiting for subscription...');
+        // Video track will be handled when subscribed
       }
     });
 
     // Handle new track subscriptions
     participant.on('trackSubscribed', track => {
-      console.log('Track subscribed:', {
-        kind: track.kind,
-        name: track.name,
-        enabled: track.isEnabled,
-        participantIdentity: participant.identity
-      });
+      // Skip if this is the local participant (shouldn't happen but extra safety)
+      if (participant === this.room.localParticipant) {
+        return;
+      }
       
       if (track.kind === 'video' && !track.name.includes('screen')) {
-        // Skip if this is the local participant (shouldn't happen but extra safety)
-        if (participant === this.room.localParticipant) {
-          console.log(`Skipping local participant ${participant.identity} video track`);
-          return;
-        }
-        
         // Use the assigned container for this participant
         const assignedContainer = this.participantContainers.get(participant.sid);
         if (!assignedContainer) {
-          console.warn(`No container assigned for REMOTE participant ${participant.identity}`);
           return;
         }
         
@@ -1116,8 +1015,10 @@ class VideoService {
           });
         }
         
-        const attached = this._attachVideoTrack(track, assignedContainer, participant);
-        console.log(`Remote video track attached for ${participant.identity}:`, attached);
+        this._attachVideoTrack(track, assignedContainer, participant);
+      } else if (track.kind === 'audio') {
+        // Audio tracks don't need containers - they're attached directly to the DOM
+        this._attachAudioTrack(track, participant);
       }
     });
 
@@ -1128,21 +1029,18 @@ class VideoService {
         if (assignedContainer) {
           this._detachVideoTrack(track, assignedContainer);
         }
-        console.log(`Remote video track detached for ${participant.identity}`);
+      } else if (track.kind === 'audio') {
+        this._detachAudioTrack(track, participant);
       }
     });
 
     // Handle track enabled/disabled changes
-    participant.on('trackEnabled', track => {
-      if (track.kind === 'video') {
-        console.log('Remote video track enabled');
-      }
+    participant.on('trackEnabled', () => {
+      // Track enabled
     });
 
-    participant.on('trackDisabled', track => {
-      if (track.kind === 'video') {
-        console.log('Remote video track disabled');
-      }
+    participant.on('trackDisabled', () => {
+      // Track disabled
     });
   }
 
@@ -1164,6 +1062,69 @@ class VideoService {
       });
     } catch (error) {
       console.error('Error detaching video track:', error);
+    }
+  }
+
+  /**
+   * Attach a remote audio track to the DOM for playback
+   * @private
+   * @param {AudioTrack} track - Audio track to attach
+   * @param {Participant} participant - Participant who owns the track
+   * @returns {boolean} Success status
+   */
+  // eslint-disable-next-line class-methods-use-this
+  _attachAudioTrack(track, participant) {
+    try {
+      // Audio tracks are attached directly to the DOM and will automatically play
+      const audioElement = track.attach();
+      
+      // Configure audio element for remote audio playback
+      audioElement.autoplay = true;
+      audioElement.muted = false; // Important: Don't mute remote audio
+      audioElement.volume = 1.0;
+      
+      // Add participant information for tracking
+      audioElement.dataset.participantIdentity = participant.identity;
+      audioElement.dataset.participantSid = participant.sid;
+      audioElement.dataset.trackName = track.name;
+      
+      // Hide the audio element (audio only, no visual component needed)
+      audioElement.style.display = 'none';
+      
+      // Append to document body for playback
+      document.body.appendChild(audioElement);
+      
+      // Force play to ensure audio starts (handle autoplay restrictions)
+      audioElement.play().catch(() => {
+        // This is normal in some browsers due to autoplay policies
+        // Audio will start playing once user interacts with the page
+      });
+      
+      return true;
+    } catch (error) {
+      console.error('Error attaching remote audio track:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Detach a remote audio track from the DOM
+   * @private
+   * @param {AudioTrack} track - Audio track to detach
+   * @param {Participant} participant - Participant who owns the track
+   */
+  // eslint-disable-next-line class-methods-use-this
+  _detachAudioTrack(track, participant) {
+    try {
+      // Detach the audio track and remove from DOM
+      track.detach().forEach(audioElement => {
+        if (audioElement.dataset.participantSid === participant.sid) {
+          audioElement.srcObject = null;
+          audioElement.remove();
+        }
+      });
+    } catch (error) {
+      console.error('Error detaching audio track:', error);
     }
   }
 
@@ -1214,7 +1175,6 @@ class VideoService {
     if (!this.room) {
       return [];
     }
-    console.log("Getting remote participants", this.room);
     return Array.from(this.room.participants.values());
   }
 
@@ -1245,7 +1205,6 @@ class VideoService {
   toggleAudio() {
     const audioTrack = this._getLocalAudioTrack();
     if (!audioTrack) {
-      console.warn('No audio track available for toggle');
       return false;
     }
 
@@ -1256,7 +1215,6 @@ class VideoService {
     }
     
     const isMuted = !audioTrack.isEnabled;
-    console.log(`Audio ${isMuted ? 'muted' : 'unmuted'}`);
     return isMuted;
   }
 
@@ -1267,7 +1225,6 @@ class VideoService {
   toggleVideo() {
     const videoTrack = this._getLocalVideoTrack();
     if (!videoTrack) {
-      console.warn('No video track available for toggle');
       return false;
     }
 
@@ -1278,7 +1235,6 @@ class VideoService {
     }
     
     const isDisabled = !videoTrack.isEnabled;
-    console.log(`Video ${isDisabled ? 'disabled' : 'enabled'}`);
     return isDisabled;
   }
 
@@ -1301,6 +1257,14 @@ class VideoService {
     return this.localTracks.find(track => 
       track.kind === 'video' && !track.name.includes('screen')
     ) || null;
+  }
+
+  /**
+   * Get local audio track
+   * @returns {AudioTrack|null} Local audio track
+   */
+  getLocalAudioTrack() {
+    return this._getLocalAudioTrack();
   }
 
   /**
@@ -1334,11 +1298,9 @@ class VideoService {
     }
 
     const roomState = this.room.state;
-    console.log('Room state:', roomState);
     
     switch (roomState) {
       case 'disconnected':
-        console.log('Room disconnected, connection may need recovery');
         this.room = null;
         return { connected: false, needsRecovery: true };
       
@@ -1370,332 +1332,10 @@ class VideoService {
     };
   }
 
-  /**
-   * Force re-attachment of all video tracks - useful for troubleshooting
-   * @param {HTMLElement} localContainer - Local video container
-   * @param {HTMLElement} remoteContainer - Remote video container
-   * @returns {Object} Re-attachment results
-   */
-  forceReattachAllVideo(localContainer, remoteContainer) {
-    console.log('=== FORCING VIDEO RE-ATTACHMENT ===');
-    
-    const results = {
-      local: false,
-      remote: [],
-      errors: []
-    };
 
-    try {
-      // Re-attach local video
-      if (localContainer) {
-        this._clearVideoContainer(localContainer);
-        results.local = this._attachLocalVideo(localContainer);
-        console.log('Local video re-attachment result:', results.local);
-      }
 
-      // Re-attach remote video for each participant
-      if (remoteContainer && this.room) {
-        this._clearVideoContainer(remoteContainer);
-        
-        const remoteParticipants = Array.from(this.room.participants.values());
-        remoteParticipants.forEach((participant, index) => {
-          console.log(`Re-attaching video for participant ${index}:`, participant.identity);
-          
-          // For now, attach all to the same container (can be modified for multiple containers)
-          const attached = this._attachRemoteVideo(participant, remoteContainer);
-          results.remote.push({
-            participant: participant.identity,
-            attached
-          });
-        });
-      }
-    } catch (error) {
-      console.error('Error during video re-attachment:', error);
-      results.errors.push(error.message);
-    }
 
-    console.log('Video re-attachment complete:', results);
-    return results;
-  }
 
-  /**
-   * Simple debugging method accessible from console
-   * Usage: videoService.debugVideo()
-   */
-  async debugVideo() {
-    console.log('=== VIDEO SERVICE DEBUG ===');
-    
-    // Show participant container assignments
-    console.log('=== PARTICIPANT CONTAINER ASSIGNMENTS ===');
-    console.log(`Local participant: ${this.room?.localParticipant?.identity || 'None'}`);
-    console.log(`Remote participants in room: ${this.room?.participants.size || 0}`);
-    
-    if (this.participantContainers.size === 0) {
-      console.log('No participant container assignments');
-    } else {
-      this.participantContainers.forEach((container, participantSid) => {
-        const participant = this.room?.participants.get(participantSid);
-        const isLocal = participant === this.room?.localParticipant;
-        console.log(`${participant?.identity || 'Unknown'} (${participantSid}) [${isLocal ? 'LOCAL' : 'REMOTE'}] -> ${container?.className || 'No container'}`);
-      });
-    }
-    
-    // Run diagnostics
-    const diagnostics = await this.diagnoseVideoIssues();
-    
-    // Try to find video containers in DOM
-    const localContainer = document.querySelector('[data-testid="local-video"], .local-video, #local-video');
-    const remoteContainer = document.querySelector('[data-testid="remote-video"], .remote-video, #remote-video');
-    
-    console.log('DOM containers found:', {
-      local: !!localContainer,
-      remote: !!remoteContainer,
-      localContainer: localContainer ? 'Found' : 'Not found',
-      remoteContainer: remoteContainer ? 'Found' : 'Not found'
-    });
-    
-    // Check existing video elements
-    const existingVideos = document.querySelectorAll('video');
-    console.log('Existing video elements:', existingVideos.length);
-    existingVideos.forEach((video, i) => {
-      console.log(`Video ${i}:`, {
-        width: video.videoWidth,
-        height: video.videoHeight,
-        srcObject: !!video.srcObject,
-        paused: video.paused,
-        muted: video.muted,
-        readyState: video.readyState
-      });
-    });
-    
-    // If containers found, try re-attachment
-    if (localContainer || remoteContainer) {
-      console.log('Attempting video re-attachment...');
-      const reattachment = this.forceReattachAllVideo(localContainer, remoteContainer);
-      console.log('Re-attachment results:', reattachment);
-    } else {
-      console.warn('No video containers found in DOM. Check if components are rendered.');
-    }
-    
-    return {
-      diagnostics,
-      containersFound: {
-        local: !!localContainer,
-        remote: !!remoteContainer
-      },
-      existingVideos: existingVideos.length
-    };
-  }
-
-  /**
-   * Check if video refs are ready for attachment
-   * Usage: videoService.checkRefs()
-   */
-  checkRefs() {
-    const localContainer = document.querySelector('[data-testid="local-video"], .local-video, #local-video');
-    const remoteContainer = document.querySelector('[data-testid="remote-video"], .remote-video, #remote-video');
-    
-    const result = {
-      local: {
-        found: !!localContainer,
-        hasChildren: localContainer ? localContainer.children.length : 0,
-        className: localContainer ? localContainer.className : 'not found'
-      },
-      remote: {
-        found: !!remoteContainer,
-        hasChildren: remoteContainer ? remoteContainer.children.length : 0,
-        className: remoteContainer ? remoteContainer.className : 'not found',
-        videoElements: remoteContainer ? Array.from(remoteContainer.querySelectorAll('video')).map(v => ({
-          participantIdentity: v.dataset.participantIdentity,
-          participantSid: v.dataset.participantSid,
-          videoWidth: v.videoWidth,
-          videoHeight: v.videoHeight,
-          srcObject: !!v.srcObject
-        })) : []
-      },
-      room: {
-        connected: !!this.room,
-        localParticipant: !!this.room?.localParticipant,
-        videoTracks: this.room?.localParticipant?.videoTracks.size || 0,
-        remoteParticipants: this.room ? Array.from(this.room.participants.values()).map(p => ({
-          identity: p.identity,
-          sid: p.sid,
-          videoTracks: p.videoTracks.size
-        })) : []
-      },
-      participantContainers: {
-        assignments: Array.from(this.participantContainers.entries()).map(([sid, container]) => ({
-          participantSid: sid,
-          containerPresent: !!container,
-          containerClassName: container?.className || 'no container'
-        })),
-        totalAssignments: this.participantContainers.size
-      }
-    };
-    
-    console.log('Video refs check:', result);
-    return result;
-  }
-
-  // ==========================================
-  // VIDEO DIAGNOSTICS & TROUBLESHOOTING
-  // ==========================================
-
-  /**
-   * Run comprehensive video diagnostics
-   * @returns {Object} Diagnostic results
-   */
-  async diagnoseVideoIssues() {
-    console.log('=== VIDEO DIAGNOSTICS ===');
-    
-    const diagnostics = {
-      mediaSupport: this._checkMediaSupport(),
-      permissions: await this._checkPermissions(),
-      devices: await this._checkDevices(),
-      localTracks: this._checkLocalTracks(),
-      roomStatus: this._checkRoomStatus(),
-      participants: this._checkParticipants()
-    };
-
-    console.log('Diagnostic results:', diagnostics);
-    return diagnostics;
-  }
-
-  /**
-   * Check basic media support
-   * @private
-   */
-  // eslint-disable-next-line class-methods-use-this
-  _checkMediaSupport() {
-    return {
-      hasMediaDevices: !!navigator.mediaDevices,
-      hasGetUserMedia: !!navigator.mediaDevices?.getUserMedia,
-      hasEnumerateDevices: !!navigator.mediaDevices?.enumerateDevices
-    };
-  }
-
-  /**
-   * Check media permissions
-   * @private
-   */
-  async _checkPermissions() {
-    try {
-      const permissions = await this.checkMediaPermissions();
-      return { success: true, ...permissions };
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  }
-
-  /**
-   * Check available devices
-   * @private
-   */
-  // eslint-disable-next-line class-methods-use-this
-  async _checkDevices() {
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      return {
-        total: devices.length,
-        videoInputs: devices.filter(d => d.kind === 'videoinput').length,
-        audioInputs: devices.filter(d => d.kind === 'audioinput').length,
-        devices: devices.map(d => ({ kind: d.kind, label: d.label, deviceId: `${d.deviceId.substring(0, 10)}...` }))
-      };
-    } catch (error) {
-      return { error: error.message };
-    }
-  }
-
-  /**
-   * Check local tracks status
-   * @private
-   */
-  _checkLocalTracks() {
-    if (!this.localTracks) {
-      return { status: 'No local tracks created' };
-    }
-
-    return {
-      count: this.localTracks.length,
-      tracks: this.localTracks.map(track => ({
-        kind: track.kind,
-        name: track.name,
-        enabled: track.isEnabled,
-        readyState: track.mediaStreamTrack.readyState,
-        muted: track.mediaStreamTrack.muted
-      }))
-    };
-  }
-
-  /**
-   * Check room connection status
-   * @private
-   */
-  _checkRoomStatus() {
-    if (!this.room) {
-      return { status: 'Not connected to room' };
-    }
-
-    return {
-      name: this.room.name,
-      sid: this.room.sid,
-      state: this.room.state,
-      localParticipant: this.room.localParticipant ? {
-        sid: this.room.localParticipant.sid,
-        identity: this.room.localParticipant.identity,
-        state: this.room.localParticipant.state
-      } : null
-    };
-  }
-
-  /**
-   * Check participants status
-   * @private
-   */
-  _checkParticipants() {
-    if (!this.room) {
-      return { status: 'No room connection' };
-    }
-
-    const { localParticipant } = this.room;
-    const remoteParticipants = Array.from(this.room.participants.values());
-    
-    return {
-      total: this.room.participants.size + 1, // +1 for local
-      local: {
-        sid: localParticipant.sid,
-        identity: localParticipant.identity,
-        state: localParticipant.state,
-        videoTracks: {
-          count: localParticipant.videoTracks.size,
-          tracks: Array.from(localParticipant.videoTracks.values()).map(pub => ({
-            trackName: pub.trackName,
-            trackSid: pub.trackSid,
-            isEnabled: pub.isEnabled,
-            kind: pub.kind
-          }))
-        },
-        audioTracks: localParticipant.audioTracks.size
-      },
-      remote: remoteParticipants.map(p => ({
-        sid: p.sid,
-        identity: p.identity,
-        state: p.state,
-        videoTracks: {
-          count: p.videoTracks.size,
-          tracks: Array.from(p.videoTracks.values()).map(pub => ({
-            trackName: pub.trackName,
-            trackSid: pub.trackSid,
-            isSubscribed: pub.isSubscribed,
-            isEnabled: pub.isEnabled,
-            kind: pub.kind,
-            hasTrack: !!pub.track
-          }))
-        },
-        audioTracks: p.audioTracks.size
-      }))
-    };
-  }
 
   // ==========================================
   // UTILITY METHODS

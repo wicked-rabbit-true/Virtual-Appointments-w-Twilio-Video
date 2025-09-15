@@ -1,38 +1,24 @@
-const nodemailer = require('nodemailer');
+const sgMail = require('@sendgrid/mail');
 
-// Create transporter based on environment
-const createTransporter = () => {
-  if (process.env.NODE_ENV === 'production') {
-    // Production: Use SendGrid or other production email service
-    return nodemailer.createTransporter({
-      service: 'SendGrid',
-      auth: {
-        user: process.env.SENDGRID_API_USER,
-        pass: process.env.SENDGRID_API_KEY
-      }
-    });
-  } else {
-    // Development: Use Ethereal Email for testing
-    return nodemailer.createTransporter({
-      host: 'smtp.ethereal.email',
-      port: 587,
-      auth: {
-        user: process.env.ETHEREAL_EMAIL || 'ethereal.user@ethereal.email',
-        pass: process.env.ETHEREAL_PASSWORD || 'ethereal.pass'
-      }
-    });
+// Configure SendGrid
+const initializeSendGrid = () => {
+  
+  if (!process.env.SENDGRID_API_KEY) {
+    throw new Error('SENDGRID_API_KEY environment variable is required');
   }
+
+  sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 };
 
 const sendPasswordResetEmail = async (to, resetToken, userName) => {
   try {
-    const transporter = createTransporter();
-    
+    initializeSendGrid();
+
     // Create reset URL
     const resetUrl = `${process.env.FRONTEND_URL || 'https://tap2connection.com'}/agent/reset-password?token=${resetToken}`;
-    
-    const mailOptions = {
-      from: process.env.FROM_EMAIL || 'noreply@videoevaluation.com',
+
+    const msg = {
+      from: process.env.SENDGRID_FROM_EMAIL, // Must be a verified sender
       to: to,
       subject: 'Password Reset Request - Video Evaluation Platform',
       html: `
@@ -138,33 +124,35 @@ const sendPasswordResetEmail = async (to, resetToken, userName) => {
       `,
       text: `
         Hello ${userName},
-        
+
         We received a request to reset your password for your Video Evaluation Platform account.
-        
+
         Please click the following link to reset your password:
         ${resetUrl}
-        
+
         This link will expire in 1 hour for security reasons.
-        
+
         If you didn't request this password reset, please ignore this email. Your password will remain unchanged.
-        
+
         Best regards,
         Video Evaluation Platform Team
       `
     };
 
-    const result = await transporter.sendMail(mailOptions);
-    console.log('Password reset email sent successfully:', result.messageId);
-    
-    // In development, log the ethereal preview URL
-    if (process.env.NODE_ENV !== 'production') {
-      console.log('Preview URL: %s', nodemailer.getTestMessageUrl(result));
-    }
-    
-    return { success: true, messageId: result.messageId };
+    const result = await sgMail.send(msg);
+    console.log('Password reset email sent successfully:', result[0].statusCode);
+
+    return { success: true, statusCode: result[0].statusCode };
   } catch (error) {
     console.error('Error sending password reset email:', error);
-    throw new Error('Failed to send password reset email');
+    console.error('Error details:', {
+      message: error.message,
+      code: error.code,
+      command: error.command,
+      response: error.response,
+      responseCode: error.responseCode
+    });
+    throw new Error(`Failed to send password reset email: ${error.message}`);
   }
 };
 

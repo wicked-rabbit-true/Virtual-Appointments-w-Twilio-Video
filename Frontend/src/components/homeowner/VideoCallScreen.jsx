@@ -90,9 +90,13 @@ const VideoCallScreen = () => {
           const localAttached = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
           console.log('Local video attachment result:', localAttached);
           
-          // Update media status based on successful attachment
+          // Update media status based on successful attachment and available tracks
           if (localAttached) {
-            setMediaStatus(prev => ({ ...prev, hasCamera: true }));
+            setMediaStatus(prev => ({ 
+              ...prev, 
+              hasCamera: true,
+              hasMicrophone: !!videoService.getLocalAudioTrack() 
+            }));
           } else {
             // Retry after a delay if initial attachment failed
             console.log('Local video attachment failed, retrying in 2 seconds...');
@@ -101,7 +105,11 @@ const VideoCallScreen = () => {
                 const retryResult = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
                 console.log('Local video retry result:', retryResult);
                 if (retryResult) {
-                  setMediaStatus(prev => ({ ...prev, hasCamera: true }));
+                  setMediaStatus(prev => ({ 
+                    ...prev, 
+                    hasCamera: true,
+                    hasMicrophone: !!videoService.getLocalAudioTrack() 
+                  }));
                 }
               }
             }, 2000);
@@ -243,7 +251,11 @@ const VideoCallScreen = () => {
           const success = videoService.attachParticipantVideo(localParticipant, localVideoRef.current, true);
           console.log('Post-mount video attachment result:', success);
           if (success) {
-            setMediaStatus(prev => ({ ...prev, hasCamera: true }));
+            setMediaStatus(prev => ({ 
+              ...prev, 
+              hasCamera: true,
+              hasMicrophone: !!videoService.getLocalAudioTrack() 
+            }));
           }
         }
       }
