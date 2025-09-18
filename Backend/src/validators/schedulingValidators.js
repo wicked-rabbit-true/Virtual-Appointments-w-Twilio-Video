@@ -30,8 +30,16 @@ const createSchedulingRequestValidation = [
     }),
   
   body('preferredTime')
-    .matches(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
-    .withMessage('Please provide a valid time in HH:MM format'),
+    .custom((value) => {
+      // Accept both 12-hour format (with AM/PM) and 24-hour format
+      const twelveHourFormat = /^(1[0-2]|0?[1-9]):[0-5][0-9]\s?(AM|PM)$/i;
+      const twentyFourHourFormat = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
+      
+      if (!twelveHourFormat.test(value) && !twentyFourHourFormat.test(value)) {
+        throw new Error('Please provide a valid time in HH:MM format or HH:MM AM/PM format');
+      }
+      return true;
+    }),
   
   body('notes')
     .optional()
@@ -59,8 +67,18 @@ const updateSchedulingRequestValidation = [
   
   body('scheduledTime')
     .optional()
-    .matches(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
-    .withMessage('Please provide a valid time in HH:MM format'),
+    .custom((value) => {
+      if (!value) return true; // Optional field
+      
+      // Accept both 12-hour format (with AM/PM) and 24-hour format
+      const twelveHourFormat = /^(1[0-2]|0?[1-9]):[0-5][0-9]\s?(AM|PM)$/i;
+      const twentyFourHourFormat = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
+      
+      if (!twelveHourFormat.test(value) && !twentyFourHourFormat.test(value)) {
+        throw new Error('Please provide a valid time in HH:MM format or HH:MM AM/PM format');
+      }
+      return true;
+    }),
   
   body('agentNotes')
     .optional()
